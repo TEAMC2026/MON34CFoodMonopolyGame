@@ -4,6 +4,19 @@
 部署（Render）：gunicorn app:app --workers 1 --threads 4
 """
 
+import sys
+from pathlib import Path
+
+# 確保無論 Render / gunicorn 從哪個工作目錄啟動，都找得到同層的 game 套件
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+if not (BASE_DIR / "game" / "__init__.py").exists():
+    raise RuntimeError(
+        f"找不到 game 資料夾（應位於 {BASE_DIR / 'game'}）。"
+        "請確認上傳到 GitHub 時 game/ 資料夾與 app.py 放在同一層（專案根目錄）。"
+    )
+
 import mimetypes
 import os
 
