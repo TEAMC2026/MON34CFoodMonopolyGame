@@ -1,0 +1,123 @@
+"""Flask JSON API 測試。"""
+import pytest
+
+from app import app
+
+
+@pytest.fixture()
+def client():
+    app.config["TESTING"] = True
+    with app.test_client() as c:
+        yield c
+
+
+PLAYERS = [{"name": "小明", "character": "rabbit"}, {"name": "小華", "character": "fox"}]
+
+
+def create(client, **extra):
+    res = client.post("/api/games", json={"players": PLAYERS, "time_limit_minutes": 30, **extra})
+    assert res.status_code == 201, res.get_json()
+    return res.get_json()["state"]
+
+
+def test_index_and_static(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "府城美食 大富翁" in res.get_data(as_text=True)
+    for path in ["/static/css/style.css", "/static/js/main.js", "/static/js/ui.js", "/static/js/board.js",
+                 "/static/js/api.js", "/static/js/anim.js", "/static/js/util.js"]:
+        assert client.get(path).status_code == 200, path
+
+
+def test_meta(client):
+    data = client.get("/api/meta").get_json()
+    assert data["ok"] and len(data["board"]) == 24
+    assert data["rules"]["start_cash"] == 2000
+    assert len(data["characters"]) >= 4
+    assert len(data["event_cards"]) == 10
+
+
+def test_create_and_get(client):
+    s = create(client)
+    assert s["phase"] == "await_roll" and len(s["players"]) == 2
+    got = client.get(f"/api/games/{s['id']}").get_json()["state"]
+    assert got["version"] == s["version"]
+
+
+@pytest.mark.parametrize("body", [
+    {"players": PLAYERS[:1]},
+    {"players": PLAYERS * 3},
+    {"players": [PLAYERS[0], {**PLAYERS[1], "character": "rabbit"}]},
+    {"players": PLAYERS, "time_limit_minutes": 7},
+    {"players": "abc"},
+    {},
+])
+def test_create_validation(client, body):
+    res = client.post("/api/games", json=body)
+    assert res.status_code == 400
+    assert res.get_json()["ok"] is False
+
+
+def test_action_flow_and_stale_version(client):
+    s = create(client, seed=5)
+    url = f"/api/games/{s['id']}/action"
+    res = client.post(url, json={"action": "roll", "player": 0, "version": s["version"]})
+    assert res.status_code == 200
+    s2 = res.get_json()["state"]
+    assert any(e["type"] == "dice" for e in s2["events"])
+    assert s2["version"] == s["version"] + 1
+    # 重複點擊（舊版本）會被拒絕，並回傳最新狀態
+    dup = client.post(url, json={"action": "roll", "player": 0, "version": s["version"]})
+    assert dup.status_code == 409
+    assert dup.get_json()["state"]["version"] == s2["version"]
+    # 錯誤玩家
+    bad = client.post(url, json={"action": "confirm", "player": 1, "version": s2["version"]})
+    assert bad.status_code == 400
+    # 未知操作
+    bad = client.post(url, json={"action": "hack", "player": 0, "version": s2["version"]})
+    assert bad.status_code == 400
+
+
+def test_unknown_game(client):
+    assert client.get("/api/games/nope").status_code == 404
+    assert client.post("/api/games/nope/action", json={}).status_code == 404
+
+
+def test_restart_only_after_game_over(client):
+    s = create(client)
+    res = client.post(f"/api/games/{s['id']}/restart", json={})
+    assert res.status_code == 400
+
+
+def test_play_full_game_via_api(client):
+    s = create(client, seed=11)
+    url = f"/api/games/{s['id']}/action"
+    import random
+    r = random.Random(3)
+    for _ in range(5000):
+        if s["phase"] == "game_over":
+            break
+        a = r.choice(s["actions"])
+        data = {}
+        me = s["players"][s["current"]]
+        if a == "answer":
+            data = {"choice": r.randrange(3)}
+        elif a in ("sell", "choose_boost"):
+            data = {"tile": r.choice(me["properties"])}
+        elif a == "declare_bankruptcy":
+            a, data = "sell", {"tile": r.choice(me["properties"])}
+        res = client.post(url, json={"action": a, "player": s["current"], "version": s["version"], "data": data})
+        assert res.status_code == 200, res.get_json()
+        s = res.get_json()["state"]
+    assert s["phase"] == "game_over"
+    assert s["results"]["ranking"]
+    # 結束後不可再操作
+    res = client.post(url, json={"action": "confirm", "player": s["current"], "version": s["version"]})
+    assert res.status_code == 400
+    # 重新開始：保留玩家與角色，資料恢復初始
+    res = client.post(f"/api/games/{s['id']}/restart", json={})
+    assert res.status_code == 200
+    s = res.get_json()["state"]
+    assert s["phase"] == "await_roll" and s["results"] is None
+    assert [p["name"] for p in s["players"]] == ["小明", "小華"]
+    assert all(p["cash"] == 2000 and p["position"] == 0 and not p["properties"] for p in s["players"])

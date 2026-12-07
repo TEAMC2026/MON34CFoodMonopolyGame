@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>府城美食 大富翁</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8D%9C%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ asset_version }}">
+  <!-- Three.js 放在專案內（static/vendor），部署後不依賴外部 CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "{{ url_for('static', filename='vendor/three/three.module.min.js') }}",
+        "three/addons/": "{{ url_for('static', filename='vendor/three/addons/') }}"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ===================== 首頁 / 玩家設定 ===================== -->
+  <section id="screen-setup" class="screen active" aria-labelledby="setup-title">
+    <div class="setup-card">
+      <p class="setup-kicker">臺南府城 · 美食冒險</p>
+      <h1 id="setup-title">府城美食 大富翁</h1>
+      <p class="setup-sub">化身美食探險家，擲骰走遍府城老街，買下名店、回答美食問題，成為「府城美食王」！</p>
+
+      <div class="setup-row">
+        <span class="setup-label" id="label-count">玩家人數</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="label-count" id="player-count">
+          <button type="button" role="radio" data-count="2" aria-checked="true" class="on">2 人</button>
+          <button type="button" role="radio" data-count="3" aria-checked="false">3 人</button>
+          <button type="button" role="radio" data-count="4" aria-checked="false">4 人</button>
+        </div>
+      </div>
+
+      <div id="player-setup-list" class="player-setup-list"></div>
+
+      <div class="setup-row">
+        <label class="setup-label" for="time-limit">遊戲時間上限</label>
+        <select id="time-limit"></select>
+      </div>
+
+      <p id="setup-error" class="form-error" role="alert"></p>
+      <div class="setup-actions">
+        <button type="button" class="btn btn-primary btn-lg" id="btn-start">開始遊戲</button>
+        <button type="button" class="btn btn-ghost" data-open="modal-rules">查看規則</button>
+      </div>
+      <p id="resume-row" class="resume-row" hidden>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-resume">繼續上一場遊戲</button>
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================== 遊戲畫面 ===================== -->
+  <section id="screen-game" class="screen" aria-label="遊戲畫面">
+    <header class="topbar">
+      <div class="brand">府城美食 大富翁</div>
+      <div class="topbar-stats">
+        <span class="stat" title="目前輪數"><span class="stat-label">輪</span><b id="stat-round">1</b></span>
+        <span class="stat" title="遊戲時間"><span class="stat-label">時間</span><b id="stat-time">00:00</b></span>
+        <span class="stat" title="剩餘時間"><span class="stat-label">剩餘</span><b id="stat-remain">30:00</b></span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-mode" aria-pressed="true" title="切換 3D 場景 / 2D 文字棋盤" hidden>2D 棋盤</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-open="modal-rules">規則</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-assets">資產</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-menu">主選單</button>
+      </div>
+    </header>
+
+    <div class="game-layout">
+      <div class="board-wrap mode-2d" id="board-wrap">
+        <div id="board3d" class="board3d" hidden>
+          <div class="board3d-toolbar" role="toolbar" aria-label="3D 視角控制">
+            <button type="button" class="tool" id="btn-view" title="切換斜俯視 / 頂視角">頂視角</button>
+            <button type="button" class="tool" id="btn-zoom-in" title="拉近" aria-label="拉近">＋</button>
+            <button type="button" class="tool" id="btn-zoom-out" title="拉遠" aria-label="拉遠">－</button>
+            <button type="button" class="tool" id="btn-cam-reset" title="重置視角">重置</button>
+            <button type="button" class="tool" id="btn-settings" aria-expanded="false" aria-controls="b3-settings" title="畫質、時段、音效、自動切鏡">⚙ 設定</button>
+          </div>
+          <div id="b3-settings" class="b3-settings" role="group" aria-label="3D 設定" hidden>
+            <button type="button" class="tool" id="btn-autocam" aria-pressed="true" title="事件發生時鏡頭自動拉近特寫（0.4 秒緩入緩出）">自動切鏡：開</button>
+            <button type="button" class="tool" id="btn-quality" title="切換畫質（低效能模式會降低陰影、粒子與後景裝飾）">畫質：高</button>
+            <button type="button" class="tool" id="btn-time" title="切換時段：自動（早晨→中午→下午→晚上循環）或固定時段">時段：自動</button>
+            <button type="button" class="tool" id="btn-sound" aria-pressed="true" title="開啟 / 關閉音效">音效：開</button>
+            <button type="button" class="tool" id="btn-fps" aria-pressed="false" title="在畫面右下角顯示每秒畫面數">顯示 FPS：關</button>
+          </div>
+          <div id="b3-fps" class="b3-fps" aria-hidden="true" hidden>— fps</div>
+          <div id="b3-banner" class="b3-banner" role="status" aria-live="polite" hidden></div>
+          <p class="board3d-hint" id="board3d-hint">拖曳平移・滾輪 / 雙指縮放・點格子看詳情</p>
+        </div>
+        <div id="board" class="board" aria-label="府城美食探索圖棋盤（文字版）"></div>
+
+        <div id="control" class="control" aria-live="polite">
+          <div class="turn-banner" id="turn-banner">
+            <span class="turn-avatar" id="turn-avatar"></span>
+            <div>
+              <div class="turn-name" id="turn-name">—</div>
+              <div class="turn-phase" id="turn-phase">—</div>
+            </div>
+            <div class="dice" id="dice" aria-label="骰子點數">?</div>
+          </div>
+          <p class="message" id="message"></p>
+          <p class="time-warning" id="time-warning" hidden></p>
+          <div class="actions" id="actions"></div>
+          <div class="anim-bar" id="anim-bar" hidden>
+            <span id="anim-text">動畫播放中…</span>
+            <button type="button" class="btn btn-sm btn-skip" id="btn-skip">跳過動畫 ⏭</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side">
+        <h2 class="side-title">玩家</h2>
+        <ol id="player-list" class="player-list"></ol>
+        <h2 class="side-title">事件紀錄</h2>
+        <ol id="log" class="log"></ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 卡牌視窗（任務 / 事件 / 店家） ===================== -->
+  <div id="modal-card" class="modal" role="dialog" aria-modal="true" aria-labelledby="card-title" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="card-sheet" id="card-sheet">
+      <div class="card-head">
+        <span class="card-tag" id="card-tag">任務卡</span>
+        <h3 id="card-title">—</h3>
+      </div>
+      <div class="card-body" id="card-body"></div>
+      <div class="card-actions" id="card-actions"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 規則 ===================== -->
+  <div id="modal-rules" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="sheet">
+      <div class="sheet-head"><h3 id="rules-title">遊戲規則</h3><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
+      <div class="sheet-body rules">
+        <h4>基本設定</h4>
+        <ul>
+          <li>2～4 位玩家輪流遊玩，每人初始資金 <b>$2,000</b>，從「臺南火車站」出發。</li>
+          <li>擲一顆骰子（1～6 點），依點數順時針移動。經過或停在起點領取 <b>$500</b>。</li>
+        </ul>
+        <h4>格子說明</h4>
+        <ul>
+          <li><b>🏠 美食店</b>：無人持有時可購買；停在別人的店要付過路費。店主擁有 2 間以上店家時，過路費改用較高的「連鎖過路費」。</li>
+          <li><b>📜 美食任務</b>：抽任務卡回答臺南美食問題，答對可得獎金，並計入完成任務數。</li>
+          <li><b>🃏 美食事件</b>：抽事件卡並執行內容（好運卡、挑戰卡、探索卡）。</li>
+          <li><b>🏯 景點格</b>：赤崁樓繳門票 $300；神農街夜間探索獲得 $200。</li>
+          <li><b>💰 美食基金</b>：國華街領 $300；購買伴手禮付 $500。</li>
+          <li><b>☕ 休息站</b>：平安無事。</li>
+        </ul>
+        <h4>現金不足</h4>
+        <ul>
+          <li>需要付款但現金不足時，可以把店家以購買價一半賣回銀行籌款；沒有店家可賣或選擇放棄就會破產退出，店家歸還銀行。</li>
+        </ul>
+        <h4>遊戲結束與勝利</h4>
+        <ul>
+          <li>任一玩家完成第 3 圈，該回合結束後立即結算。</li>
+          <li>遊戲時間到達上限（預設 30 分鐘）時，等最後一個順位的玩家完成回合後結算。</li>
+          <li>總資產 = 剩餘現金 + 持有店家價值（以購買價計）。任務獎金已計入現金，不重複計算。</li>
+          <li>總資產最高者成為「府城美食王」；資產相同時，完成較多美食任務者獲勝。</li>
+        </ul>
+        <h4>操作提示</h4>
+        <ul>
+          <li>畫面中央會顯示目前輪到誰，以及現在可以按的按鈕。動畫播放時可按「跳過動畫」。</li>
+          <li>點棋盤上的格子可查看店家價格、過路費與持有者。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 資產 ===================== -->
+  <div id="modal-assets" class="modal" role="dialog" aria-modal="true" aria-labelledby="assets-title" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="sheet">
+      <div class="sheet-head"><h3 id="assets-title">玩家資產</h3><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
+      <div class="sheet-body" id="assets-body"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 格子資訊 ===================== -->
+  <div id="modal-tile" class="modal" role="dialog" aria-modal="true" aria-labelledby="tile-title" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="sheet sheet-sm">
+      <div class="sheet-head"><h3 id="tile-title">—</h3><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
+      <div class="sheet-body" id="tile-body"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 結算 ===================== -->
+  <div id="modal-result" class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="sheet sheet-result">
+      <div class="result-crown" aria-hidden="true">👑</div>
+      <h3 id="result-title">府城美食王</h3>
+      <p class="result-winner" id="result-winner"></p>
+      <p class="result-reason" id="result-reason"></p>
+      <div class="table-scroll"><table class="result-table" id="result-table"></table></div>
+      <div class="result-actions">
+        <button type="button" class="btn btn-primary" id="btn-restart">重新開始</button>
+        <button type="button" class="btn btn-ghost" id="btn-to-menu">返回主選單</button>
+        <button type="button" class="btn btn-ghost" id="btn-view-board">查看棋盤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 確認視窗 ===================== -->
+  <div id="modal-confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="sheet sheet-sm">
+      <div class="sheet-head"><h3 id="confirm-title">確認</h3></div>
+      <div class="sheet-body"><p id="confirm-text"></p></div>
+      <div class="card-actions">
+        <button type="button" class="btn btn-primary" id="confirm-yes">確定</button>
+        <button type="button" class="btn btn-ghost" id="confirm-no">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-layer" class="toast-layer" aria-live="polite"></div>
+
+  <script type="module" src="{{ url_for('static', filename='js/main.js') }}?v={{ asset_version }}"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+"""V2.0：檢查 3D 前端檔案能被 Flask 正確提供（不需要瀏覽器）。"""
+
+import pathlib
+
+import pytest
+
+from app import app
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCENE_MODULES = sorted(p.name for p in (ROOT / "static" / "js" / "scene3d").glob("*.js"))
+
+
+@pytest.fixture()
+def client():
+    app.config.update(TESTING=True)
+    with app.test_client() as c:
+        yield c
+
+
+def test_index_has_importmap_and_3d_container(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    html = res.get_data(as_text=True)
+    assert '<script type="importmap">' in html
+    assert "/static/vendor/three/three.module.min.js" in html
+    assert 'id="board3d"' in html
+    assert 'id="board"' in html  # 2D 棋盤保留（備援 / 無障礙）
+    assert 'id="btn-mode"' in html
+    # V3.0：事件提示列、時段與音效切換
+    assert 'id="b3-banner"' in html
+    assert 'id="btn-time"' in html
+    assert 'id="btn-sound"' in html
+    # V4.0：設定面板、自動切鏡、FPS、開場跳過按鈕文字
+    assert 'id="btn-settings"' in html
+    assert 'id="b3-settings"' in html
+    assert 'id="btn-autocam"' in html
+    assert 'id="btn-fps"' in html
+    assert 'id="anim-text"' in html
+
+
+def test_scene_modules_present():
+    expected = {"board3d.js", "buildings.js", "characters.js", "props.js", "textures.js", "materials.js", "batching.js", "portraits.js",
+                "rig.js", "fx.js", "environment.js", "performer.js",  # V3.0 動畫模組
+                "director.js"}  # V4.0 運鏡
+    assert expected.issubset(set(SCENE_MODULES))
+
+
+@pytest.mark.parametrize("path", [
+    "/static/vendor/three/three.module.min.js",
+    "/static/vendor/three/addons/RoundedBoxGeometry.js",
+    "/static/vendor/three/addons/RoomEnvironment.js",
+    "/static/vendor/three/addons/BufferGeometryUtils.js",
+    "/static/js/main.js",
+    "/static/js/boardview.js",
+    "/static/js/avatars.js",
+    "/static/js/sfx.js",
+    "/static/js/anim.js",
+] + [f"/static/js/scene3d/{name}" for name in SCENE_MODULES])
+def test_js_served_with_javascript_mime(client, path):
+    res = client.get(path)
+    assert res.status_code == 200
+    # ES 模組必須是 JavaScript MIME type，否則 Chrome 會拒絕載入
+    assert "javascript" in res.headers["Content-Type"]
+    res.close()
+
+
+def test_three_license_included():
+    assert (ROOT / "static" / "vendor" / "three" / "LICENSE").exists()
