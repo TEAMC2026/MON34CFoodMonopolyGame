@@ -53,7 +53,7 @@ export class CameraDirector {
 
   /** 切到事件鏡頭；pose 可以是物件或回傳物件的函式（鏡頭可跟著物件移動） */
   cut(pose, { dur = 0.4, name = "", force = false, easing = ease.inOut } = {}) {
-    if (!this.enabled && !force) return false;
+    if ((!this.enabled || this.suppressed) && !force) return false; // 全景模式不切特寫
     this.startTransition(dur, easing);
     this.shot = { fn: typeof pose === "function" ? pose : () => pose, name };
     return true;

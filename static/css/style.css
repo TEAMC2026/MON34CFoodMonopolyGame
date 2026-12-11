@@ -687,3 +687,9 @@ select {
   .board.flat .token { border-width: 1.5px; }
   .board.flat .tile .t-tokens { flex-wrap: nowrap; }
 }
+
+/* V4.6：背景音樂開關（手機頂列只顯示圖示，避免換行） */
+@media (max-width: 560px) {
+  .topbar .btn-music .music-label { display: none; }
+  .topbar .btn-music { padding-left: .55rem; padding-right: .55rem; }
+}

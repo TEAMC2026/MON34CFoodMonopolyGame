@@ -3,6 +3,7 @@ import { api, ApiError } from "./api.js";
 import { BoardView } from "./boardview.js";
 import { avatarNode, setPortrait } from "./avatars.js";
 import { setSoundEnabled } from "./sfx.js";
+import { initMusic, setMusicEnabled, unlockMusic, musicEnabled, musicInfo, _musicOutput } from "./music.js";
 import { Animator } from "./anim.js";
 import * as ui from "./ui.js";
 import { el, money, formatTime, storage } from "./util.js";
@@ -13,14 +14,15 @@ const SETUP_KEY = "tainan-food-monopoly:setup";
 const VIEW_KEY = "tainan-food-monopoly:view";
 const TIME_MODES = ["auto", "morning", "noon", "afternoon", "night"];
 // 視角：斜俯視 → 跟隨（第三人稱）→ 環繞 → 頂視角
-const VIEW_MODES = ["tilt", "chase", "front", "orbit", "top"];
-const VIEW_LABEL = { tilt: "斜俯視", chase: "跟隨", front: "前方", orbit: "環繞", top: "頂視角" };
+const VIEW_MODES = ["tilt", "chase", "front", "orbit", "top", "pano"];
+const VIEW_LABEL = { tilt: "斜俯視", chase: "跟隨", front: "前方", orbit: "環繞", top: "頂視角", pano: "全景" };
 const VIEW_HINT = {
   tilt: "拖曳平移・滾輪 / 雙指縮放・點格子看詳情",
   chase: "第三人稱跟隨目前玩家・左右拖曳轉向・滾輪拉近拉遠",
   front: "從前方面對目前玩家・左右拖曳轉向・滾輪拉近拉遠",
   orbit: "拖曳旋轉與調整角度・滾輪 / 雙指縮放・點格子看詳情",
   top: "頂視角：看清所有格號與路線・拖曳平移",
+  pano: "全景模式：整個棋盤與街景一直在畫面中，事件不切特寫・拖曳平移・滾輪縮放",
 };
 const TIME_LABEL = { auto: "自動", morning: "早晨", noon: "中午", afternoon: "下午", night: "晚上" };
 const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -712,7 +714,7 @@ function updateClock() {
 
 // ================================================================ 3D 場景 / 頭像
 function loadViewPrefs() {
-  const defaults = { mode: "3d", quality: guessQuality(), view: "tilt", time: "auto", sound: true, autoCam: true, fps: false };
+  const defaults = { mode: "3d", quality: guessQuality(), view: "tilt", time: "auto", sound: true, music: true, autoCam: true, fps: false };
   try {
     const v = JSON.parse(storage.get(VIEW_KEY) || "{}");
     return {
@@ -721,6 +723,7 @@ function loadViewPrefs() {
       view: VIEW_MODES.includes(v.view) ? v.view : "tilt",
       time: TIME_MODES.includes(v.time) ? v.time : "auto",
       sound: v.sound !== false,
+      music: v.music !== false,
       autoCam: v.autoCam !== false,
       fps: v.fps === true,
     };
@@ -891,6 +894,23 @@ async function init() {
   // 3D 場景建立需要一點時間：先顯示首頁，背景建立場景；開始遊戲前會等待完成
   app.boardReady = initBoard();
 
+  // V4.6 背景音樂：偏好記在瀏覽器；瀏覽器規定須在使用者第一次點擊後才能開始播放
+  initMusic(loadViewPrefs().music);
+  updateMusicButtons();
+  const unlock = () => unlockMusic();
+  document.addEventListener("pointerdown", unlock, true);
+  document.addEventListener("keydown", unlock, true);
+  document.querySelectorAll(".btn-music").forEach((b) => b.addEventListener("click", () => {
+    const on = !musicEnabled();
+    setMusicEnabled(on);
+    if (app.viewPrefs) { app.viewPrefs.music = on; saveViewPrefs(); }
+    else {
+      try { const v = JSON.parse(storage.get(VIEW_KEY) || "{}"); v.music = on; storage.set(VIEW_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ }
+    }
+    updateMusicButtons();
+    ui.toast(on ? "🎵 背景音樂：開" : "🎵 背景音樂：關");
+  }));
+
   document.querySelectorAll("#player-count button").forEach((b) =>
     b.addEventListener("click", () => {
       app.setup.count = Number(b.dataset.count);
@@ -927,6 +947,16 @@ async function init() {
   }
 }
 
+function updateMusicButtons() {
+  const on = musicEnabled();
+  document.querySelectorAll(".btn-music").forEach((b) => {
+    b.innerHTML = "";
+    b.append(on ? "🎵" : "🔇", el("span", { class: "music-label" }, on ? " 音樂：開" : " 音樂：關"));
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "背景音樂：開（按一下關閉）" : "背景音樂：關（按一下開啟）");
+  });
+}
+
 // 測試與除錯用（唯讀）：自動化測試會讀取伺服器狀態與 3D 棋子位置做比對
 window.__tfm = {
   get state() { return app.state; },
@@ -941,6 +971,8 @@ window.__tfm = {
     return out;
   },
   camInfo() { return app.board && app.board.board3d ? app.board.board3d.camInfo() : null; },
+  music() { return musicInfo(); },
+  musicOutput() { return _musicOutput(); },
   podiumInfo() {
     const b3 = app.board && app.board.board3d;
     if (!b3) return null;

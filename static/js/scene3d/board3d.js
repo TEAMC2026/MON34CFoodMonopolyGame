@@ -26,7 +26,7 @@ const BOARD_HZ = 2.8;
 const SIDE_TIER = { top: "tall", left: "mid", right: "low", bottom: "low" };
 const TIER_SCALE = { tall: 1, mid: 0.8, low: 0.6 };
 const DEG = Math.PI / 180;
-const VIEWS = ["tilt", "chase", "front", "orbit", "top"];
+const VIEWS = ["tilt", "chase", "front", "orbit", "top", "pano"];
 const isActorView = (v) => v === "chase" || v === "front"; // 以目前玩家為主的視角（跟隨 / 前方）
 
 function tileSide(t) {
@@ -681,6 +681,8 @@ export class Board3D {
     this.director.release();
     this.clearFaces(); // 換視角時取消店家正面鏡頭的臨時朝向與站位
     this.view = VIEWS.includes(view) ? view : "tilt";
+    // V4.6 全景模式：整個棋盤與外圍街景一直留在畫面中，事件不切特寫鏡頭（動畫在原地播放）
+    this.director.suppressed = this.view === "pano";
     this.pan.set(0, 0);
     this.zoom = 1;
     this.orbitYaw = this.view === "orbit" ? -0.5 : 0;
@@ -706,8 +708,16 @@ export class Board3D {
   }
 
   /** 依視窗大小決定取景距離，讓整個棋盤留在畫面中 */
-  fitDistance(pitch, az, aspect) {
+  fitDistance(pitch, az, aspect, street = false) {
     const pts = [];
+    if (street) {
+      // 全景：連同外圍店面 / 地標一起放進畫面
+      const sx0 = BOARD_HX + 0.9, sz0 = BOARD_HZ + 0.9;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        pts.push(new THREE.Vector3(sx * sx0, 0.05, sz * sz0));
+        pts.push(new THREE.Vector3(sx * (sx0 - 0.3), 1.2, sz * (sz0 - 0.3)));
+      }
+    }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       pts.push(new THREE.Vector3(sx * (BOARD_HX + 0.2), 0.25, sz * (BOARD_HZ + 0.2)));
       // 角色站在最遠側格子時頭頂徽章也要在畫面內
@@ -750,11 +760,12 @@ export class Board3D {
     const w = Math.max(1, this.width), h = Math.max(1, this.height);
     const aspect = w / h;
     const az = aspect < 1.05 ? Math.PI / 2 : 0; // 直式 / 窄視窗：棋盤長邊改為上下方向
-    const pitch = this.view === "top" ? 88 * DEG : 45 * DEG;
-    const key = `${aspect.toFixed(3)}|${this.view === "top" ? "top" : "tilt"}`;
+    const pano = this.view === "pano";
+    const pitch = this.view === "top" ? 88 * DEG : pano ? 56 * DEG : 45 * DEG;
+    const key = `${aspect.toFixed(3)}|${this.view === "top" ? "top" : pano ? "pano" : "tilt"}`;
     if (this.fitKey !== key) {
       this.fitKey = key;
-      this.fit = this.fitDistance(pitch, az, aspect);
+      this.fit = this.fitDistance(pitch, az, aspect, pano);
     }
     return { az, pitch, d: this.fit.d * this.zoom, center: this.fit.center };
   }
@@ -768,7 +779,7 @@ export class Board3D {
     }
     // V4.0：移動時鏡頭稍微跟隨角色（自動切鏡開啟時）
     let px = this.pan.x, pz = this.pan.y, d = tc.d;
-    const ftk = this.followId !== null && this.director.enabled ? this.tokens.get(this.followId) : null;
+    const ftk = this.followId !== null && this.director.enabled && this.view !== "pano" ? this.tokens.get(this.followId) : null;
     if (ftk) {
       px += (ftk.pos.x - px) * 0.28;
       pz += (ftk.pos.z - pz) * 0.28;

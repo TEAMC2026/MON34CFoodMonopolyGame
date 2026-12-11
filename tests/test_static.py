@@ -57,6 +57,8 @@ def test_scene_modules_present():
     "/static/js/avatars.js",
     "/static/js/sfx.js",
     "/static/js/anim.js",
+    "/static/js/music.js",    # V4.6 背景音樂
+    "/static/js/flatart.js",  # V4.5 2D 平面棋盤插畫
 ] + [f"/static/js/scene3d/{name}" for name in SCENE_MODULES])
 def test_js_served_with_javascript_mime(client, path):
     res = client.get(path)
@@ -68,3 +70,13 @@ def test_js_served_with_javascript_mime(client, path):
 
 def test_three_license_included():
     assert (ROOT / "static" / "vendor" / "three" / "LICENSE").exists()
+
+
+def test_music_toggle_and_pano_view_present(client):
+    """V4.6：背景音樂開關按鈕（首頁與遊戲畫面）與全景視角"""
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="btn-music"' in html and 'id="btn-music-setup"' in html
+    main = (ROOT / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert '"pano"' in main and "全景" in main
+    music = (ROOT / "static" / "js" / "music.js").read_text(encoding="utf-8")
+    assert "AudioContext" in music and "setMusicEnabled" in music

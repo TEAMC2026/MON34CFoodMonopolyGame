@@ -44,6 +44,7 @@
       <div class="setup-actions">
         <button type="button" class="btn btn-primary btn-lg" id="btn-start">開始遊戲</button>
         <button type="button" class="btn btn-ghost" data-open="modal-rules">查看規則</button>
+        <button type="button" class="btn btn-ghost btn-music" id="btn-music-setup" aria-pressed="true" title="開啟 / 關閉背景音樂">🎵 音樂：開</button>
       </div>
       <p id="resume-row" class="resume-row" hidden>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-resume">繼續上一場遊戲</button>
@@ -62,6 +63,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn btn-ghost btn-sm" id="btn-mode" aria-pressed="true" title="切換 3D 場景 / 2D 文字棋盤" hidden>2D 棋盤</button>
+        <button type="button" class="btn btn-ghost btn-sm btn-music" id="btn-music" aria-pressed="true" title="開啟 / 關閉背景音樂">🎵 音樂：開</button>
         <button type="button" class="btn btn-ghost btn-sm" data-open="modal-rules">規則</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-assets">資產</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-menu">主選單</button>
@@ -72,7 +74,7 @@
       <div class="board-wrap mode-2d" id="board-wrap">
         <div id="board3d" class="board3d" hidden>
           <div class="board3d-toolbar" role="toolbar" aria-label="3D 視角控制">
-            <button type="button" class="tool" id="btn-view" title="切換視角：斜俯視 → 跟隨（第三人稱）→ 前方 → 環繞 → 頂視角">🎥 斜俯視</button>
+            <button type="button" class="tool" id="btn-view" title="切換視角：斜俯視 → 跟隨（第三人稱）→ 前方 → 環繞 → 頂視角 → 全景">🎥 斜俯視</button>
             <button type="button" class="tool" id="btn-zoom-in" title="拉近" aria-label="拉近">＋</button>
             <button type="button" class="tool" id="btn-zoom-out" title="拉遠" aria-label="拉遠">－</button>
             <button type="button" class="tool" id="btn-cam-reset" title="重置視角">重置</button>
