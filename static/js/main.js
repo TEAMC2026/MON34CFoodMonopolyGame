@@ -13,11 +13,12 @@ const SETUP_KEY = "tainan-food-monopoly:setup";
 const VIEW_KEY = "tainan-food-monopoly:view";
 const TIME_MODES = ["auto", "morning", "noon", "afternoon", "night"];
 // 視角：斜俯視 → 跟隨（第三人稱）→ 環繞 → 頂視角
-const VIEW_MODES = ["tilt", "chase", "orbit", "top"];
-const VIEW_LABEL = { tilt: "斜俯視", chase: "跟隨", orbit: "環繞", top: "頂視角" };
+const VIEW_MODES = ["tilt", "chase", "front", "orbit", "top"];
+const VIEW_LABEL = { tilt: "斜俯視", chase: "跟隨", front: "前方", orbit: "環繞", top: "頂視角" };
 const VIEW_HINT = {
   tilt: "拖曳平移・滾輪 / 雙指縮放・點格子看詳情",
   chase: "第三人稱跟隨目前玩家・左右拖曳轉向・滾輪拉近拉遠",
+  front: "從前方面對目前玩家・左右拖曳轉向・滾輪拉近拉遠",
   orbit: "拖曳旋轉與調整角度・滾輪 / 雙指縮放・點格子看詳情",
   top: "頂視角：看清所有格號與路線・拖曳平移",
 };

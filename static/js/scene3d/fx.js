@@ -3,8 +3,13 @@ import * as THREE from "three";
 import { FONT } from "./textures.js";
 
 // 時間來源（測試時可放慢，方便截圖檢查動畫中間的畫面）
-export const timing = { scale: 1 };
-export const nowSec = () => (performance.now() / 1000) * timing.scale;
+export const timing = { scale: 1, _s: 1, _o: 0 };
+export const nowSec = () => {
+  const p = performance.now() / 1000;
+  // 改變速度時保持時間連續（不會倒退或跳躍）
+  if (timing.scale !== timing._s) { timing._o += p * (timing._s - timing.scale); timing._s = timing.scale; }
+  return p * timing.scale + timing._o;
+};
 
 // ------------------------------------------------------------------ 緩動函數
 export const ease = {

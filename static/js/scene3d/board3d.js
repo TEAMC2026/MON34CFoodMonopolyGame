@@ -26,7 +26,8 @@ const BOARD_HZ = 2.8;
 const SIDE_TIER = { top: "tall", left: "mid", right: "low", bottom: "low" };
 const TIER_SCALE = { tall: 1, mid: 0.8, low: 0.6 };
 const DEG = Math.PI / 180;
-const VIEWS = ["tilt", "chase", "orbit", "top"];
+const VIEWS = ["tilt", "chase", "front", "orbit", "top"];
+const isActorView = (v) => v === "chase" || v === "front"; // 以目前玩家為主的視角（跟隨 / 前方）
 
 function tileSide(t) {
   if (t.row === 0) return "top";
@@ -673,11 +674,12 @@ export class Board3D {
 
   // ================================================================ 鏡頭
   /**
-   * 視角：tilt（斜俯視）/ chase（第三人稱跟隨：在目前玩家身後、約胸口高度平視前方）/
+   * 視角：tilt（斜俯視）/ chase（第三人稱跟隨：在目前玩家身後、約胸口高度平視前方）/ front（前方：在目前玩家前方面對角色）/
    * orbit（環繞：拖曳可自由旋轉、調整俯角）/ top（頂視角）
    */
   setView(view) {
     this.director.release();
+    this.clearFaces(); // 換視角時取消店家正面鏡頭的臨時朝向與站位
     this.view = VIEWS.includes(view) ? view : "tilt";
     this.pan.set(0, 0);
     this.zoom = 1;
@@ -793,7 +795,7 @@ export class Board3D {
     def.fov = 40;
     def.off = tc.center;
     if (this.view === "orbit") this.orbitPose(def, cs);
-    else if (this.view === "chase") this.chasePose(def, dt, snap);
+    else if (isActorView(this.view)) this.chasePose(def, dt, snap, this.view === "front");
     // 事件鏡頭以「預設鏡頭的方向」為基準取景
     this.defYaw = Math.atan2(def.pos.x - def.target.x, def.pos.z - def.target.z);
     if (snap) this.director.snap({ keepShot: true });
@@ -812,7 +814,7 @@ export class Board3D {
     this.camTarget = pose.target;
     this.camYaw = Math.atan2(pose.pos.x - pose.target.x, pose.pos.z - pose.target.z);
     // 跟隨 / 環繞視角：格子文字轉到最接近鏡頭的方向，維持可讀
-    if (this.view === "orbit" || this.view === "chase") this.setLabelYaw(Math.round(this.camYaw / (Math.PI / 2)) * (Math.PI / 2));
+    if (this.view === "orbit" || isActorView(this.view)) this.setLabelYaw(Math.round(this.camYaw / (Math.PI / 2)) * (Math.PI / 2));
     else this.setLabelYaw(this.azimuth);
   }
 
@@ -834,7 +836,7 @@ export class Board3D {
   }
 
   /** 第三人稱跟隨視角：在角色身後偏右肩、約胸口到頭部高度，平視前方街道 */
-  chasePose(def, dt, snap) {
+  chasePose(def, dt, snap, front = false) {
     const s = this.lastState;
     const id = this.followId !== null ? this.followId : (s ? s.current : 0);
     const tk = this.tokens.get(id);
@@ -843,14 +845,36 @@ export class Board3D {
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const back = (this.portrait ? 2.2 : 1.75) * this.zoom; // 直式窄畫面稍微拉遠
     const p = tk.pos;
-    const pos = p.clone().addScaledVector(fwd, -back).addScaledVector(right, 0.38);
-    pos.y = p.y + 0.62 + (this.zoom - 1) * 0.6;
-    const target = p.clone().addScaledVector(fwd, 2.4).addScaledVector(right, 0.12);
-    target.y = p.y + 0.42;
+    let pos, target;
+    if (front) {
+      // V4.3 前方視角：鏡頭在角色前進方向的前方，回頭看角色正面（背景是走過來的街道）
+      const ahead = (this.portrait ? 2.0 : 1.6) * this.zoom;
+      pos = p.clone().addScaledVector(fwd, ahead).addScaledVector(right, -0.25);
+      pos.y = p.y + 0.72 + (this.zoom - 1) * 0.6;
+      target = p.clone().addScaledVector(fwd, -0.6).addScaledVector(right, 0.05);
+      target.y = p.y + 0.48;
+    } else {
+      pos = p.clone().addScaledVector(fwd, -back).addScaledVector(right, 0.38);
+      pos.y = p.y + 0.62 + (this.zoom - 1) * 0.6;
+      target = p.clone().addScaledVector(fwd, 2.4).addScaledVector(right, 0.12);
+      target.y = p.y + 0.42;
+    }
     if (!this.chaseState || snap) this.chaseState = { pos: pos.clone(), target: target.clone() };
     const k = 1 - Math.exp(-dt * 3.5);
     this.chaseState.pos.lerp(pos, k);
     this.chaseState.target.lerp(target, k);
+    // 鏡頭不靠近角色到穿模（走路轉角時鏡頭追不上也一樣）
+    {
+      const c = this.chaseState.pos;
+      const minD = 1.0;
+      let dx = c.x - p.x, dz = c.z - p.z;
+      let d = Math.hypot(dx, dz);
+      if (d < minD) {
+        if (d < 1e-3) { const dir = front ? fwd : fwd.clone().negate(); dx = dir.x; dz = dir.z; d = 1; }
+        c.x = p.x + (dx / d) * minD;
+        c.z = p.z + (dz / d) * minD;
+      }
+    }
     def.pos.copy(this.chaseState.pos);
     def.target.copy(this.chaseState.target);
     def.up.set(0, 1, 0);
@@ -930,7 +954,7 @@ export class Board3D {
         return;
       }
       if (downAt && Math.hypot(cur.x - downAt.x, cur.y - downAt.y) > 6) dragged = true;
-      if (dragged && (this.view === "orbit" || this.view === "chase")) {
+      if (dragged && (this.view === "orbit" || isActorView(this.view))) {
         // 環繞 / 跟隨視角：拖曳旋轉鏡頭
         this.director.release();
         const dx = cur.x - prev.x, dy = cur.y - prev.y;
@@ -1055,7 +1079,7 @@ export class Board3D {
     // 依需要重繪：棋子移動、光圈、鏡頭移動時全速；靜止時降低頻率（省電、低階裝置更順）
     const low = this.quality === "low";
     const pf = this.performer;
-    const busy = this.dirty || this.highlights.length > 0 || this.cameraMoving() || this.tweens.active || this.director.busy || this.followId !== null || this.view === "chase" ||
+    const busy = this.dirty || this.highlights.length > 0 || this.cameraMoving() || this.tweens.active || this.director.busy || this.followId !== null || isActorView(this.view) ||
       pf.sparkle.alive > 0 || pf.confetti.alive > 0 || pf.smoke.alive > 0 || this.env.steam.alive > 0 && !this.ambient ||
       [...this.tokens.values()].some((tk) => tk.moving || tk.scripted || tk.rig.action || now - tk.bounceT < 0.3 || Math.abs(Math.atan2(Math.sin(tk.targetYaw - tk.yaw), Math.cos(tk.targetYaw - tk.yaw))) > 0.01);
     const anyActive = [...this.tokens.values()].some((tk) => tk.active);
@@ -1106,7 +1130,7 @@ export class Board3D {
   }
 
   updateTokens(now, dt) {
-    const free = this.view === "orbit" || this.view === "chase";
+    const free = this.view === "orbit" || isActorView(this.view);
     const faceCam = free && this.camYaw !== undefined ? this.camYaw : this.azimuth;
     for (const tk of this.tokens.values()) {
       if (tk.bankrupt) continue;
@@ -1133,7 +1157,7 @@ export class Board3D {
       } else if (!tk.scripted) {
         tk.targetYaw = faceCam;
         // 跟隨視角：被跟隨的角色面向前進方向（看到角色背影與前方街道）
-        if (this.view === "chase" && tk.id === this.chaseId && tk.tile !== null && !tk.podium && !tk.rig.action) {
+        if (isActorView(this.view) && tk.id === this.chaseId && tk.tile !== null && !tk.podium && !tk.rig.action) {
           const f = this.forwardOf(tk.tile);
           tk.targetYaw = Math.atan2(f.x, f.z);
         }

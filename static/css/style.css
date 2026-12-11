@@ -610,3 +610,7 @@ select {
 .char-option .char-taken { font-size: .7rem; color: var(--ink-soft); margin-left: .25rem; }
 .player-setup.conflict { border-color: var(--brick); box-shadow: 0 0 0 2px rgba(166,90,75,.25); }
 .char-conflict { margin: .4rem 0 0; color: var(--brick); font-weight: 800; font-size: .88rem; }
+
+/* V4.3：3D 事件提示列移到畫面下方，不再擋住正面特寫中角色的臉（購買成功、頒獎等） */
+.b3-banner { top: auto; bottom: 2.1rem; }
+@keyframes bannerIn { from { transform: translate(-50%, 10px); opacity: 0; } }

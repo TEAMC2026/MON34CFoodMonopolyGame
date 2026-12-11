@@ -62,7 +62,7 @@ export class Performer {
    * 鏡頭在棋盤內側、正對店家門面，角色站在店門前「面向鏡頭」，招牌與店面在角色身後上方。
    * 回傳鏡頭位置，供購買演出計算地契位置。
    */
-  frontPose(tileIndex, playerId) {
+  frontPose(tileIndex, playerId, shift = 0) {
     const tile = this.b.tiles[tileIndex];
     const lm = tile && tile.landmark;
     const tk = this.b.tokens.get(playerId);
@@ -84,6 +84,8 @@ export class Performer {
     target.lerp(new V3(T.x, T.y + 0.5, T.z), 0.25);
     // 購買面板在畫面正下方：主體往上移一些
     target.y -= portrait ? 0.22 : 0.1;
+    // 購買演出：鏡頭沿街平移一點，讓角色身旁的地契留在畫面內（直式窄畫面需要）
+    if (shift) { pos.addScaledVector(S, shift); target.addScaledVector(S, shift); }
     // 角色站到招牌旁邊（同一格內，只是畫面站位），正面朝向鏡頭；同格其他玩家站到另一側
     const side = portrait ? 0.3 : 0.42;
     const me = S.clone().multiplyScalar(side).addScaledVector(F, 0.12);
@@ -93,8 +95,8 @@ export class Performer {
   }
 
   /** 切到店家正面鏡頭，並讓角色轉身面向鏡頭 */
-  shotFront(tileIndex, playerId, name = "arrive", dur = 0.45) {
-    const fp = this.frontPose(tileIndex, playerId);
+  shotFront(tileIndex, playerId, name = "arrive", dur = 0.45, shift = 0) {
+    const fp = this.frontPose(tileIndex, playerId, shift);
     if (!fp) return null;
     if (this.cam.cut(fp.pose, { name, dur })) {
       // 鏡頭會經過中央展示台上方，暫時收起展示台避免穿模
@@ -476,27 +478,32 @@ export class Performer {
     const owner = ctx.state?.players?.[ev.player];
     const color = owner ? owner.character_info.color : "#c9a24b";
     const start = this.deedPos();
-    const front = this.tokenPos(ev.player, 0.95);
+    const front = this.tokenPos(ev.player, 0.42); // 角色身體中段高度（地契放在身旁，不擋臉）
     if (lm && lm.userData.flag) lm.userData.flag.scale.set(1, 0.01, 1); // 蓋章後才升旗
     // 正面鏡頭：角色面向鏡頭蓋章，地契停在角色身旁（不擋住臉）
-    const fp = this.shotFront(ev.tile, ev.player, "buy");
+    const fp = this.shotFront(ev.tile, ev.player, "buy", 0.45, this.b.portrait ? 0.3 : 0.1);
     const camPos = fp ? fp.camPos : this.b.camera.position.clone();
     const toCam = new V3(camPos.x - front.x, 0, camPos.z - front.z).normalize();
-    const away = fp ? fp.S.clone().multiplyScalar(-1) : new V3(toCam.z, 0, -toCam.x);
-    const holdAt = front.clone().addScaledVector(toCam, 0.28).addScaledVector(away, 0.4).add(new V3(0, 0.1, 0));
+    // V4.3：地契停在角色「外側」（遠離招牌與其他玩家的那一側），只往鏡頭方向靠一點，不再擋住角色
+    const out = fp ? fp.S.clone() : new V3(toCam.z, 0, -toCam.x);
+    const lateral = fp ? fp.side + 0.24 : 0.6;
+    const holdAt = front.clone().addScaledVector(toCam, 0.06).addScaledVector(out, lateral);
+    const holdScale = 0.9;
+    // 地契從角色外側的上方落下（不再從鏡頭後方的操作台飛過角色前面）
+    const from = fp ? holdAt.clone().addScaledVector(out, 0.25).add(new V3(0, 0.95, 0)) : start;
     const card = this.deedCard();
     this.track(card);
-    card.position.copy(start);
+    card.position.copy(from);
     card.rotation.set(-Math.PI / 2, 0, 0);
     sfx.card();
-    // 地契從中央操作台翻轉並飛到角色面前
+    // 地契翻轉落到角色身旁
     await this.tweens.add({
       dur: 0.85, easing: ease.inOut,
       update: (e, t) => {
-        arcPoint(start, holdAt, 0.9, e, card.position);
+        arcPoint(from, holdAt, fp ? 0.15 : 0.9, e, card.position);
         this.faceCamera(card);
         card.rotateY((1 - e) * Math.PI * 2);
-        card.scale.setScalar(0.8 + e * 0.35);
+        card.scale.setScalar(0.6 + e * (holdScale - 0.6));
       },
     }).promise;
     if (this.skipping) return;
@@ -509,8 +516,8 @@ export class Performer {
     if (this.skipping) return;
     sfx.stamp();
     const stamp = iconSprite("sold", { size: 0.3 });
-    this.popSprite(stamp, holdAt.clone().add(new V3(0, 0.02, 0)).add(toCam.clone().multiplyScalar(0.2)), { dur: 1.2, rise: 0.02 });
-    this.burst(holdAt, 22);
+    this.popSprite(stamp, holdAt.clone().add(new V3(0, 0.02, 0)).add(toCam.clone().multiplyScalar(0.04)), { dur: 1.2, rise: 0.02 });
+    this.burst(holdAt.clone().addScaledVector(out, 0.08), 14, GOLD, 0.6);
     r?.clearHold();
     // 店家招牌亮起、插上持有者旗子
     if (lm) {
@@ -523,13 +530,17 @@ export class Performer {
       const sm = lm.userData.signMat;
       sm.userData.owned = true;
       this.tweens.add({ dur: 1.2, update: (e, k) => { sm.userData.boost = Math.sin(k * Math.PI) * 1.6; }, done: () => { sm.userData.boost = 0; } });
-      this.burst(lm.position.clone().add(new V3(0, (lm.userData.height || 1) * 0.6, 0.4)), 16);
+      // 光點出現在招牌上方，往上散開（不飄到角色前面）
+      const sy = lm.userData.signY ?? (lm.userData.height || 1) * 0.6;
+      const sp = lm.position.clone().add(new V3(0, sy + 0.15, 0));
+      if (fp) sp.addScaledVector(fp.F, 0.15);
+      this.burst(sp, 12, GOLD, 0.7);
     }
     await this.wait(550);
     if (this.skipping) return;
     // 地契縮小飛入玩家持有欄（介面上的玩家面板）
     const screen = this.b.screenPos(card.position);
-    await this.tweens.add({ dur: 0.35, update: (e) => card.scale.setScalar(1.15 * (1 - e) + 0.001), done: () => this.untrack(card) }).promise;
+    await this.tweens.add({ dur: 0.35, update: (e) => card.scale.setScalar(holdScale * (1 - e) + 0.001), done: () => this.untrack(card) }).promise;
     this.b.emitUi({ type: "fly", kind: "deed", player: ev.player, x: screen.x, y: screen.y });
     await this.wait(250);
   }
