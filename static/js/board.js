@@ -1,5 +1,9 @@
-// 棋盤繪製（V1.0 為 2D 版，第二階段改為 Three.js 3D 場景）
+// 2D 棋盤（V1.0 文字版 → V4.5 改為與 3D 場景相同的平面版本）
+// 格子、外側店面 / 地標、中央展示台、卡槽、棋子都與 3D 場景對應，只是沒有立體感。
+// 不需要 WebGL：無法使用 3D 時也是完整的備援畫面；3D 模式時保留為螢幕閱讀器用的文字結構。
 import { el, money } from "./util.js";
+import { avatarNode } from "./avatars.js";
+import { drawTile, drawBuilding, drawCenter } from "./flatart.js";
 
 export const TYPE_INFO = {
   start: { icon: "🚉", label: "起點" },
@@ -11,42 +15,139 @@ export const TYPE_INFO = {
   rest: { icon: "☕", label: "休息站" },
 };
 
+const COLS = 9, ROWS = 5;
+
+/** 前進方向（與 3D 相同：0 = 向右，順時針） */
+function travelDir(i) {
+  if (i < 8) return 0;
+  if (i < 12) return Math.PI / 2;
+  if (i < 20) return Math.PI;
+  return -Math.PI / 2;
+}
+
 export class Board {
   constructor(root, meta, onTileClick) {
     this.root = root;
     this.meta = meta;
     this.tiles = [];
+    this.buildings = [];
     this.onTileClick = onTileClick;
+    this.portrait = false;
+    this.dice = null;
+    this.lastState = null;
     this.build();
   }
 
   build() {
     this.root.innerHTML = "";
-    const center = el("div", { class: "board-center", "aria-hidden": "true" }, [
-      el("div", { class: "center-title" }, "府城美食探索圖"),
+    this.root.classList.add("flat");
+    this.center = el("div", { class: "board-center", "aria-hidden": "true" }, [
+      el("canvas", { class: "center-art" }),
+      el("div", { class: "center-title sr-only" }, "府城美食探索圖"),
     ]);
-    this.root.appendChild(center);
+    // 木框棋盤底座（與 3D 棋盤底座相同的木色邊框）
+    this.base = el("div", { class: "board-base", "aria-hidden": "true" });
+    this.root.appendChild(this.base);
+    this.root.appendChild(this.center);
     for (const t of this.meta.board) {
-      const info = TYPE_INFO[t.type];
+      // 外側的店面 / 地標（與 3D 街景相同的位置）
+      const b = el("div", { class: "bld", "aria-hidden": "true", "data-index": String(t.index) }, [el("canvas")]);
+      this.buildings.push(b);
+      this.root.appendChild(b);
       const tile = el("button", {
         type: "button",
         class: "tile",
         "data-type": t.type,
         "data-index": String(t.index),
-        style: `grid-row:${t.row + 1};grid-column:${t.col + 1}`,
       }, [
-        el("span", { class: "t-band" }),
-        el("span", { class: "t-no" }, String(t.index)),
-        el("span", { class: "t-icon", "aria-hidden": "true" }, info.icon),
-        el("span", { class: "t-name" }, t.short),
-        el("span", { class: "t-sub" }, this.subText(t)),
-        el("span", { class: "t-owner" }),
+        el("canvas", { class: "t-art", width: "320", height: "320", "aria-hidden": "true" }),
+        el("span", { class: "t-name sr-only" }, t.short),
         el("span", { class: "t-tokens" }),
       ]);
       tile.addEventListener("click", () => this.onTileClick(t.index));
+      tile.drawKey = null;
       this.tiles.push(tile);
       this.root.appendChild(tile);
     }
+    this.layout();
+    // 依容器寬高切換橫式 / 直式（直式時與 3D 一樣把棋盤轉 90°），並重畫插畫
+    if (window.ResizeObserver) {
+      this.ro = new ResizeObserver(() => this.onResize());
+      this.ro.observe(this.root);
+    } else {
+      window.addEventListener("resize", () => this.onResize());
+    }
+  }
+
+  onResize() {
+    const w = this.root.clientWidth;
+    const portrait = w > 0 && w < 600;
+    if (portrait !== this.portrait) {
+      this.portrait = portrait;
+      this.layout();
+      this.tiles.forEach((t) => { t.drawKey = null; });
+      if (this.lastState) this.update(this.lastState, this.lastPositions);
+    }
+    clearTimeout(this.artTimer);
+    this.artTimer = setTimeout(() => this.drawArt(), 60);
+  }
+
+  /** 格子在畫面上的列 / 欄（直式時順時針轉 90°） */
+  cell(t) {
+    return this.portrait ? { r: t.col, c: ROWS - 1 - t.row } : { r: t.row, c: t.col };
+  }
+
+  layout() {
+    const R = this.portrait ? COLS : ROWS, C = this.portrait ? ROWS : COLS;
+    this.root.classList.toggle("portrait", this.portrait);
+    this.root.style.setProperty("--rows", String(R));
+    this.root.style.setProperty("--cols", String(C));
+    this.center.style.gridArea = `3 / 3 / ${R + 1} / ${C + 1}`;
+    this.base.style.gridArea = `2 / 2 / ${R + 2} / ${C + 2}`;
+    this.meta.board.forEach((t, i) => {
+      const { r, c } = this.cell(t);
+      this.tiles[i].style.gridArea = `${r + 2} / ${c + 2}`;
+      // 外側一圈：上 / 下 / 左 / 右，四角放在對角
+      let br = r + 2, bc = c + 2;
+      if (r === 0) br = 1;
+      if (r === R - 1) br = R + 2;
+      if (c === 0) bc = 1;
+      if (c === C - 1) bc = C + 2;
+      const b = this.buildings[i];
+      b.style.gridArea = `${br} / ${bc}`;
+      b.dataset.side = br === 1 ? "top" : br === R + 2 ? "bottom" : bc === 1 ? "left" : "right";
+      const corner = (r === 0 || r === R - 1) && (c === 0 || c === C - 1);
+      b.classList.toggle("corner", corner);
+    });
+  }
+
+  setDice(n) {
+    const v = Number(n) || null;
+    if (v === this.dice) return;
+    this.dice = v;
+    this.drawCenterArt();
+  }
+
+  drawCenterArt() {
+    const cv = this.center.querySelector("canvas");
+    const w = this.center.clientWidth, h = this.center.clientHeight;
+    if (!w || !h) return;
+    try { drawCenter(cv, w, h, this.dice); } catch (e) { console.warn("2D 中央插畫繪製失敗", e); }
+  }
+
+  drawArt() {
+    this.drawCenterArt();
+    const st = this.lastState;
+    this.buildings.forEach((b, i) => {
+      const w = b.clientWidth, h = b.clientHeight;
+      if (!w || !h) return;
+      const ownerId = st ? st.owners[String(i)] : undefined;
+      const color = ownerId !== undefined && st ? st.players[ownerId].character_info.color : null;
+      const key = `${w}x${h}|${color || ""}`;
+      if (b.drawKey === key) return;
+      b.drawKey = key;
+      try { drawBuilding(b.firstChild, w, h, this.meta.board[i], color); } catch (e) { console.warn("2D 店面繪製失敗", e); }
+    });
   }
 
   subText(t) {
@@ -58,48 +159,54 @@ export class Board {
 
   /** 依狀態更新持有者、加倍標記與棋子位置。positions: {playerId: tileIndex} */
   update(state, positions) {
+    this.lastState = state;
+    this.lastPositions = positions;
     const players = state.players;
     this.tiles.forEach((tile, i) => {
       const t = this.meta.board[i];
       const ownerId = state.owners[String(i)];
-      const band = tile.querySelector(".t-band");
-      const ownerEl = tile.querySelector(".t-owner");
-      tile.classList.toggle("owned", ownerId !== undefined);
-      if (ownerId !== undefined) {
-        const owner = players[ownerId];
-        band.style.background = owner.character_info.color;
-        ownerEl.textContent = `${owner.character_info.emoji}${owner.name}`;
-        ownerEl.style.color = owner.character_info.color;
-      } else {
-        band.style.background = "";
-        ownerEl.textContent = "";
+      const owner = ownerId !== undefined ? players[ownerId] : null;
+      const boost = state.boosts[String(i)] !== undefined;
+      tile.classList.toggle("owned", !!owner);
+      if (owner) tile.style.setProperty("--owner", owner.character_info.color);
+      else tile.style.removeProperty("--owner");
+      const key = `${ownerId ?? ""}|${boost}|${owner ? owner.name : ""}|${this.portrait}`;
+      if (key !== tile.drawKey) {
+        tile.drawKey = key;
+        try {
+          drawTile(tile.querySelector(".t-art"), t, {
+            dir: travelDir(i) + (this.portrait ? Math.PI / 2 : 0),
+            ownerColor: owner ? owner.character_info.color : null,
+            ownerName: owner ? owner.name : null,
+            boost,
+          });
+        } catch (e) { console.warn("2D 格子繪製失敗", e); }
       }
-      let boost = tile.querySelector(".t-boost");
-      if (state.boosts[String(i)] !== undefined) {
-        if (!boost) tile.appendChild(el("span", { class: "t-boost" }, "×2"));
-      } else if (boost) boost.remove();
 
+      // 棋子：與 3D 相同的角色頭像 + 座位號碼（玩家顏色）
       const tokens = tile.querySelector(".t-tokens");
       tokens.innerHTML = "";
       const here = players.filter((p) => !p.bankrupt && positions[p.id] === i);
+      tokens.classList.toggle("many", here.length > 2);
       for (const p of here) {
         tokens.appendChild(el("span", {
           class: "token" + (p.id === state.current ? " active" : ""),
           style: `--c:${p.character_info.color}`,
           title: p.name,
           "data-player": String(p.id),
-        }, p.character_info.emoji));
+        }, [avatarNode(p.character_info, "token-av"), el("b", { class: "token-seat" }, String(p.id + 1))]));
       }
       tile.classList.toggle("current-here", state.phase !== "game_over" && positions[state.current] === i);
-      const label = [`第 ${i} 格`, t.name, TYPE_INFO[t.type].label];
+      const label = [`第 ${i} 格`, t.name, TYPE_INFO[t.type].label, this.subText(t)];
       if (t.type === "store") {
-        label.push(`價格 ${money(t.price)}`);
-        if (ownerId !== undefined) label.push(`持有者 ${players[ownerId].name}，過路費 ${money(state.tolls[String(i)])}`);
+        if (owner) label.push(`持有者 ${owner.name}，過路費 ${money(state.tolls[String(i)])}`);
         else label.push("尚未售出");
       }
+      if (boost) label.push("過路費加倍");
       if (here.length) label.push(`棋子：${here.map((p) => p.name).join("、")}`);
       tile.setAttribute("aria-label", label.join("，"));
     });
+    this.drawArt();
   }
 
   hop(playerId) {

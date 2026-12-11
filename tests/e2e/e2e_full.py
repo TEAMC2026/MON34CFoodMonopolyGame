@@ -1,18 +1,8 @@
-"""V3.0 瀏覽器端到端測試（Playwright + Google Chrome）。
-
-先啟動伺服器：python app.py
-用法：python tests/e2e/e2e_full.py <寬> <高> <人數> <skip|noskip> [最多步數] [輸出路徑前綴] [2d]
-環境變數 REDUCED=1：以「減少動態效果」模式執行（關閉待機與環境動畫，事件演出照常）。
-自動打完一場：每次操作後比對 3D 棋子位置、屋主旗與伺服器狀態，結束後比對結算數字、頒獎台並測試重新開始。
-ARGS 的 swiftshader 參數是給沒有顯示卡的無頭環境使用（軟體繪圖很慢，但結果正確）。
-"""
-import os
-os.makedirs("e2e_out", exist_ok=True)
 import asyncio, sys, json, time
 from playwright.async_api import async_playwright
 ARGS=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]
 
-async def run(w, h, players, skip=True, max_steps=900, out="e2e_out/full", mode=None):
+async def run(w, h, players, skip=True, max_steps=900, out="/home/claude/full", mode=None):
     async with async_playwright() as p:
         b = await p.chromium.launch(channel="chrome", args=ARGS)
         import os
@@ -29,6 +19,8 @@ async def run(w, h, players, skip=True, max_steps=900, out="e2e_out/full", mode=
         await pg.wait_for_selector("#screen-game.active", timeout=60000)
         if mode == "2d":
             await pg.click("#btn-mode")
+        for _ in range(int(os.environ.get("VIEWCLICKS", "0"))):  # 1=跟隨 2=前方 3=環繞 4=頂視角
+            await pg.dispatch_event("#btn-view", "click")
         await pg.wait_for_timeout(800)
         await pg.screenshot(path=out+"_start.png")
         steps=0; mismatches=[]; t0=time.time(); shots=0
@@ -104,6 +96,16 @@ async def run(w, h, players, skip=True, max_steps=900, out="e2e_out/full", mode=
                    return bad.join(';'); }""")
                 if chk and chk!='no3d' and not await pg.is_visible("#anim-bar"):
                     mismatches.append((steps, chk))
+            # V4.5：2D 平面棋盤的棋子位置也要和伺服器一致
+            if not await pg.is_visible("#anim-bar") and mode == "2d":
+                await pg.wait_for_timeout(200)
+                chk2 = await pg.evaluate("""() => { const s=window.__tfm.state; const bad=[];
+                   for(const p of s.players){ if(p.bankrupt) continue; const t=document.querySelector('#board .token[data-player="'+p.id+'"]');
+                     const tile=t && t.closest('.tile'); if(!tile || Number(tile.dataset.index)!==p.position) bad.push('2dpos '+p.id); }
+                   for(const k in s.owners){ const tile=document.querySelector('#board .tile[data-index="'+k+'"]'); if(!tile.classList.contains('owned')) bad.push('2downer '+k); }
+                   return bad.join(';'); }""")
+                if chk2 and not await pg.is_visible("#anim-bar"):
+                    mismatches.append((steps, chk2))
             if shots < 3 and steps in (40, 120, 260):
                 shots+=1; await pg.screenshot(path=f"{out}_mid{shots}.png")
         st = await pg.evaluate("window.__tfm.state")
@@ -131,4 +133,4 @@ async def run(w, h, players, skip=True, max_steps=900, out="e2e_out/full", mode=
         await b.close()
 
 a=sys.argv
-asyncio.run(run(int(a[1]), int(a[2]), int(a[3]), a[4]=="skip", int(a[5]) if len(a)>5 else 900, a[6] if len(a)>6 else "e2e_out/full", a[7] if len(a)>7 else None))
+asyncio.run(run(int(a[1]), int(a[2]), int(a[3]), a[4]=="skip", int(a[5]) if len(a)>5 else 900, a[6] if len(a)>6 else "/home/claude/full", a[7] if len(a)>7 else None))

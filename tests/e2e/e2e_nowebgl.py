@@ -1,6 +1,3 @@
-"""V2.0：停用 WebGL 時應自動退回 2D 棋盤並可遊玩。先啟動 python app.py 再執行。"""
-import os
-os.makedirs("e2e_out", exist_ok=True)
 import asyncio, json
 from playwright.async_api import async_playwright
 async def m():
@@ -23,7 +20,9 @@ async def m():
         await pg.click("#btn-skip")
         await pg.wait_for_timeout(500)
         st = await pg.evaluate("window.__tfm.state.players[0].position")
-        await pg.screenshot(path="e2e_out/nowebgl.png")
-        print(json.dumps({"portrait_imgs":imgs,"emoji_fallback":emojis,"wrap":cls,"mode_btn_hidden":hidden,"tiles2d":tiles,"pos_after_roll":st,"errors":errs},ensure_ascii=False))
+        await pg.wait_for_timeout(800)
+        dock = await pg.evaluate("(()=>{const d=document.getElementById('b3-decision');return {phase:window.__tfm.state.phase, dockVisible:!d.hidden && d.offsetWidth>0, inBoard:d.parentElement.id, modal:!document.getElementById('modal-card').hidden}})()")
+        await pg.screenshot(path="/home/claude/nowebgl.png")
+        print(json.dumps({"portrait_imgs":imgs,"emoji_fallback":emojis,"wrap":cls,"mode_btn_hidden":hidden,"tiles2d":tiles,"pos_after_roll":st,"dock":dock,"errors":errs},ensure_ascii=False))
         await b.close()
 asyncio.run(m())

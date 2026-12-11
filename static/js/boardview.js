@@ -56,6 +56,10 @@ export class BoardView {
     wrap.classList.toggle("mode-3d", this.mode === "3d");
     wrap.classList.toggle("mode-2d", this.mode === "2d");
     this.els.board3d.hidden = this.mode !== "3d";
+    // V4.5：購買面板在 2D / 3D 都使用，放進目前顯示的棋盤裡（停在棋盤正下方，不遮住中央）
+    const dock = document.getElementById("b3-decision");
+    const host = this.mode === "3d" ? this.els.board3d : this.els.board2d;
+    if (dock && host && dock.parentElement !== host) host.appendChild(dock);
     if (this.mode === "3d" && this.lastArgs) this.board3d.update(...this.lastArgs);
     if (this.opts.onModeChange) this.opts.onModeChange(this.mode);
     return this.mode;

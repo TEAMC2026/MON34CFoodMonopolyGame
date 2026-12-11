@@ -130,3 +130,15 @@ def test_five_minute_time_limit(client):
     res = client.post("/api/games", json={"players": PLAYERS, "time_limit_minutes": 5})
     assert res.status_code == 201 or res.status_code == 200
     assert res.get_json()["state"]["time_limit"] == 300
+
+
+def test_task_cards_well_formed():
+    """V4.5：任務卡題目修正後，每題仍是 3 個選項、答案位置與獎金不變"""
+    from game.cards import TASK_CARDS
+    expected = {1: (1, 300), 2: (1, 200), 3: (1, 250), 4: (0, 300), 5: (1, 200),
+                6: (1, 250), 7: (1, 200), 8: (1, 300), 9: (2, 200), 10: (2, 250)}
+    assert len(TASK_CARDS) == 10
+    for c in TASK_CARDS:
+        assert len(c["options"]) == 3
+        assert (c["answer"], c["reward"]) == expected[c["id"]]
+    assert "竹箕" not in "".join(o for c in TASK_CARDS for o in c["options"])

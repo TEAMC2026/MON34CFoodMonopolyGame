@@ -111,8 +111,38 @@ export class Performer {
         const from = fp.T.clone().add(off);
         this.b.setFace(tk.id, Math.atan2(fp.camPos.x - from.x, fp.camPos.z - from.z));
       }
+      // V4.5：隔壁格子靠太近的角色先讓開，抵達與購買畫面都不會被擋住
+      const hold = fp.T.clone().add(fp.me).addScaledVector(fp.S, this.b.portrait ? 0.46 : 0.52);
+      this.clearAround(playerId, tileIndex, hold, fp.S, fp);
     }
     return fp;
+  }
+
+  /**
+   * 購買演出時，把靠近地契位置或站在鏡頭與主角之間的其他角色暫時移開（只影響畫面站位，不改變所在格）。
+   * 同一格的其他玩家已站在招牌另一側，不需移動。
+   */
+  clearAround(playerId, tileIndex, holdAt, out, fp) {
+    const meta = this.b.meta.board;
+    const me = fp.T.clone().add(fp.me);
+    for (const tk of this.b.tokens.values()) {
+      if (tk.id === playerId || tk.bankrupt || tk.tile === null || tk.tile === tileIndex || tk.podium) continue;
+      const p = tk.group.position;
+      const dHold = Math.hypot(p.x - holdAt.x, p.z - holdAt.z);
+      // 是否在鏡頭與主角之間（鏡頭前方的視線附近）
+      const cx = fp.camPos.x - me.x, cz = fp.camPos.z - me.z;
+      const len = Math.hypot(cx, cz) || 1;
+      const t = ((p.x - me.x) * cx + (p.z - me.z) * cz) / (len * len);
+      const lateral = Math.abs((p.x - me.x) * cz - (p.z - me.z) * cx) / len;
+      const inSight = t > 0.1 && t < 0.95 && lateral < 0.45;
+      if (dHold > 0.7 && !inSight) continue;
+      const t2 = meta[tk.tile];
+      const c = new V3(t2.col - 4, this.b.tileTop, t2.row - 2);
+      // 沿著街道方向往遠離地契（主角）的一側讓開，留在自己的格子內；稍微往後站，不擋鏡頭
+      const along = (c.x - holdAt.x) * fp.S.x + (c.z - holdAt.z) * fp.S.z;
+      const sign = Math.abs(along) < 0.05 ? (out.dot(fp.S) >= 0 ? 1 : -1) : Math.sign(along);
+      this.b.setStage(tk.id, fp.S.clone().multiplyScalar(0.47 * sign).addScaledVector(fp.F, -0.1));
+    }
   }
 
   /** 相容舊介面：抵達店家鏡頭 = 店家正面鏡頭 */
@@ -518,9 +548,11 @@ export class Performer {
     const toCam = new V3(camPos.x - front.x, 0, camPos.z - front.z).normalize();
     // V4.3：地契停在角色「外側」（遠離招牌與其他玩家的那一側），只往鏡頭方向靠一點，不再擋住角色
     const out = fp ? fp.S.clone() : new V3(toCam.z, 0, -toCam.x);
-    const lateral = fp ? fp.side + 0.24 : 0.6;
+    const lateral = fp ? (this.b.portrait ? 0.46 : 0.52) : 0.6;
     const holdAt = front.clone().addScaledVector(toCam, 0.06).addScaledVector(out, lateral);
     const holdScale = 0.9;
+    // V4.5：旁邊格子的角色站得太近時（會擋住地契或被地契擋住），暫時讓到自己格子的另一側
+    if (fp) this.clearAround(ev.player, ev.tile, holdAt, out, fp);
     // 地契從角色外側的上方落下（不再從鏡頭後方的操作台飛過角色前面）
     const from = fp ? holdAt.clone().addScaledVector(out, 0.25).add(new V3(0, 0.95, 0)) : start;
     const card = this.deedCard();

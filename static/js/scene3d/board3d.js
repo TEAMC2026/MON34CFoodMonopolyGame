@@ -1321,16 +1321,24 @@ export class Board3D {
 
   /** 正面鏡頭期間暫時隱藏中央展示台；恢復時等鏡頭離開（約 0.5 秒）再顯示 */
   hideStageForShot(hide) {
-    clearTimeout(this.stageTimer);
     if (hide) {
+      clearTimeout(this.stageTimer);
+      this.stageTimer = null;
       this.stageHidden = true;
       this.stage.visible = false;
       return;
     }
-    if (!this.stageHidden) return;
+    // V4.5：重複呼叫時不可取消已排定的恢復（否則中央操作台與骰子會一直消失）
+    if (!this.stageHidden) {
+      if (!this.stageTimer && !this.stage.visible && !this.performer.podium) this.stage.visible = true;
+      return;
+    }
     this.stageHidden = false;
+    clearTimeout(this.stageTimer);
     this.stageTimer = setTimeout(() => {
+      this.stageTimer = null;
       if (!this.stageHidden && !this.performer.podium) this.stage.visible = true;
+      this.dirty = true;
     }, 520);
   }
 

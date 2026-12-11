@@ -253,6 +253,7 @@ function renderControl() {
     : `第 ${s.round} 輪 · ${app.anim.active ? "動畫播放中" : s.phase_label}`;
   const dice = $("dice");
   if (!dice.classList.contains("rolling")) dice.textContent = app.lastDice ?? "?";
+  if (!dice.classList.contains("rolling") && app.board && app.board.board2d) app.board.board2d.setDice(app.lastDice);
   $("message").textContent = app.anim.active ? "" : app.state.message;
 
   const box = $("actions");
@@ -321,8 +322,8 @@ function syncPhaseModal(force = false) {
   if (s.phase !== "buy_decision") ui.hideDecisionDock();
   if (s.phase === "buy_decision") {
     const t = app.meta.board[s.pending.tile];
-    // 3D 模式：改用不遮擋畫面中央的購買面板（停在 3D 畫面右下角，不加深色背景），讓抵達店家的鏡頭與動畫保持可見
-    if (app.board && app.board.mode === "3d") {
+    // 購買面板：停在棋盤正下方、不加深色背景，抵達店家的鏡頭與動畫保持可見（V4.5 起 2D 棋盤也相同）
+    if (app.board) {
       if (ui.isOpen("modal-card")) ui.closeCard();
       if (!force && ui.decisionDockKey() === `buy-${s.version}`) return;
       ui.showDecisionDock({
@@ -463,7 +464,8 @@ async function playEvents(prev, next) {
           if (!fast()) {
             d.classList.add("rolling");
             let n = 0;
-            const spin = setInterval(() => { d.textContent = String((n++ % 6) + 1); }, 70);
+            const flat = !b3 && app.board.board2d; // V4.5：2D 棋盤中央的骰子也一起翻動
+            const spin = setInterval(() => { const v = (n++ % 6) + 1; d.textContent = String(v); if (flat) flat.setDice(v); }, 70);
             await anim.wait(650);
             clearInterval(spin);
             d.classList.remove("rolling");
@@ -471,6 +473,7 @@ async function playEvents(prev, next) {
           await spin3d;
           app.lastDice = ev.value;
           d.textContent = String(ev.value);
+          if (app.board.board2d) app.board.board2d.setDice(ev.value);
           d.classList.remove("result"); void d.offsetWidth; d.classList.add("result");
           $("message").textContent = `${name(ev.player)} 擲出 ${ev.value} 點！`;
           await anim.wait(b3 ? 200 : 350);
@@ -784,7 +787,7 @@ async function initBoard() {
     app.viewPrefs.mode = mode;
     saveViewPrefs();
     ui.hideDecisionDock();
-    syncPhaseModal(true); // 2D 用卡牌視窗、3D 用購買面板
+    syncPhaseModal(true); // 切換後把購買面板放到目前的棋盤
     renderControl();
   });
   $("btn-view").addEventListener("click", () => {

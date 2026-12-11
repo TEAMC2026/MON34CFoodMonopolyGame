@@ -20,7 +20,7 @@ app.config["JSON_AS_ASCII"] = False
 app.json.ensure_ascii = False
 app.register_blueprint(api)
 
-ASSET_VERSION = "4.4.0"
+ASSET_VERSION = "4.5.0"
 
 
 @app.get("/")
