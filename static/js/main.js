@@ -156,6 +156,7 @@ function showScreen(id) {
 }
 
 function backToMenu() {
+  if (isBig()) $("btn-big").click(); // 回主選單時離開放大模式
   app.anim.skip();
   storage.remove(STORAGE_KEY);
   app.state = null;
@@ -924,6 +925,7 @@ async function init() {
   $("btn-menu").addEventListener("click", async () => {
     if (!app.state || app.state.phase === "game_over" || await ui.confirmDialog("返回主選單將放棄目前的遊戲進度，確定嗎？", "返回主選單")) backToMenu();
   });
+  initBigMode();
   $("btn-restart").addEventListener("click", restartGame);
   $("btn-to-menu").addEventListener("click", backToMenu);
   $("btn-view-board").addEventListener("click", () => ui.closeModal("modal-result"));
@@ -945,6 +947,59 @@ async function init() {
       storage.remove(STORAGE_KEY);
     }
   }
+}
+
+// ================================================================ V4.7 放大遊玩（全螢幕）
+function isBig() { return $("screen-game").classList.contains("big"); }
+
+/** 依視窗高度計算放大模式的棋盤高度（扣掉頂列與下方操作面板） */
+function fitBig() {
+  const scr = $("screen-game");
+  if (!scr.classList.contains("big")) return;
+  const top = scr.querySelector(".topbar");
+  const ctrl = $("control");
+  const h = window.innerHeight - (top ? top.offsetHeight : 0) - (ctrl ? ctrl.offsetHeight : 0) - 34;
+  scr.style.setProperty("--big-h", `${Math.max(240, Math.round(h))}px`);
+}
+
+function setBig(on) {
+  const scr = $("screen-game");
+  scr.classList.toggle("big", on);
+  document.body.classList.toggle("big-mode", on);
+  const b = $("btn-big");
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.title = on ? "還原（Esc）" : "放大遊玩（全螢幕，Esc 還原）";
+  b.innerHTML = "";
+  b.append(on ? "🗗" : "⛶", el("span", { class: "big-label" }, on ? " 還原" : " 放大"));
+  fitBig();
+  if (!on) scr.style.removeProperty("--big-h");
+}
+
+function initBigMode() {
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  $("btn-big").addEventListener("click", async () => {
+    if (isBig()) {
+      setBig(false);
+      if (fsEl()) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ } }
+      return;
+    }
+    setBig(true);
+    // 支援全螢幕的瀏覽器進入全螢幕；不支援（例如 iPhone Safari）時只在頁面內放大
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (req) { try { await req.call(root); } catch (e) { /* 維持頁面內放大 */ } }
+    fitBig();
+  });
+  const onFs = () => {
+    // 按 Esc 離開全螢幕時一起還原
+    if (!fsEl() && isBig() && document.body.dataset.fsActive === "1") setBig(false);
+    document.body.dataset.fsActive = fsEl() ? "1" : "0";
+    fitBig();
+  };
+  document.addEventListener("fullscreenchange", onFs);
+  document.addEventListener("webkitfullscreenchange", onFs);
+  window.addEventListener("resize", fitBig);
+  if (window.ResizeObserver) new ResizeObserver(fitBig).observe($("control"));
 }
 
 function updateMusicButtons() {

@@ -74,13 +74,16 @@ export class Board {
     if (window.ResizeObserver) {
       this.ro = new ResizeObserver(() => this.onResize());
       this.ro.observe(this.root);
+      if (this.root.parentElement) this.ro.observe(this.root.parentElement);
     } else {
       window.addEventListener("resize", () => this.onResize());
     }
   }
 
   onResize() {
-    const w = this.root.clientWidth;
+    // 依外層容器寬度判斷（棋盤本身在 3D 模式時是隱藏的 1px，放大模式時寬度又受高度限制）
+    const host = this.root.parentElement || this.root;
+    const w = host.clientWidth;
     const portrait = w > 0 && w < 600;
     if (portrait !== this.portrait) {
       this.portrait = portrait;

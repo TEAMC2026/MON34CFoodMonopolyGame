@@ -80,3 +80,11 @@ def test_music_toggle_and_pano_view_present(client):
     assert '"pano"' in main and "全景" in main
     music = (ROOT / "static" / "js" / "music.js").read_text(encoding="utf-8")
     assert "AudioContext" in music and "setMusicEnabled" in music
+
+
+def test_big_mode_button_present(client):
+    """V4.7：放大遊玩（全螢幕）按鈕"""
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="btn-big"' in html
+    main = (ROOT / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert "requestFullscreen" in main and "fitBig" in main

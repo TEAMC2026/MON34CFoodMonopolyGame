@@ -693,3 +693,43 @@ select {
   .topbar .btn-music .music-label { display: none; }
   .topbar .btn-music { padding-left: .55rem; padding-right: .55rem; }
 }
+
+/* =====================================================================
+   V4.7：放大遊玩（全螢幕）— 棋盤盡量放大，右側只保留精簡的玩家資訊
+   ===================================================================== */
+body.big-mode { overflow-x: hidden; }
+.screen.big .topbar { padding: .35rem .8rem; }
+.screen.big .game-layout { max-width: none; grid-template-columns: minmax(0, 1fr) 210px; gap: .6rem; padding: .5rem .7rem; }
+.screen.big .board3d { height: var(--big-h, calc(100dvh - 200px)); }
+.screen.big .board-wrap .control { margin-top: .45rem; padding: .4rem .7rem; row-gap: .3rem; }
+.screen.big .control .message { font-size: .92rem; }
+/* 2D 棋盤：依可用高度決定大小，置中 */
+.screen.big .board.flat { width: min(100%, calc(var(--big-h, 70vh) * 10.44 / 6.44)); margin: 0 auto; }
+.screen.big .board.flat.portrait { width: min(100%, calc(var(--big-h, 70vh) * 6.44 / 10.44)); }
+/* 精簡玩家資訊：名字、名次、現金；隱藏事件紀錄 */
+.screen.big .side { gap: .35rem; max-height: calc(100dvh - 70px); overflow-y: auto; }
+.screen.big .side-title:not(:first-child), .screen.big .log { display: none; }
+.screen.big .pcard { padding: .45rem .6rem; }
+.screen.big .pcard-grid > :nth-child(n+3) { display: none; }
+.screen.big .pcard-grid { margin-top: .25rem; }
+@media (max-width: 860px) {
+  .screen.big .game-layout { grid-template-columns: 1fr; padding: .35rem; }
+  .screen.big .side { max-height: none; }
+  .screen.big .player-list { display: flex; gap: .4rem; overflow-x: auto; }
+  .screen.big .player-list .pcard { flex: 1 0 150px; }
+}
+@media (max-width: 560px) {
+  .topbar #btn-big .big-label { display: none; }
+  .topbar #btn-big { padding-left: .55rem; padding-right: .55rem; }
+  .screen.big .board3d { min-height: 260px; }
+}
+/* 放大模式：寬螢幕時操作面板排成一列，讓棋盤更高 */
+@media (min-width: 861px) {
+  .screen.big .board-wrap .control .turn-banner { flex: 0 1 auto; min-width: 240px; }
+  .screen.big .board-wrap .control .message { flex: 1 1 160px; }
+  .screen.big .board-wrap .control .actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+  .screen.big .board-wrap .control .time-warning { order: 10; flex: 1 1 100%; }
+}
+@media (max-width: 560px) {
+  .screen.big .brand { display: none; }
+}
