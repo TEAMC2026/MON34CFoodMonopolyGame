@@ -11,7 +11,7 @@ from .sessions import store
 
 api = Blueprint("api", __name__, url_prefix="/api")
 
-ALLOWED_TIME_LIMITS = (10, 20, 30, 40)
+ALLOWED_TIME_LIMITS = (5, 10, 20, 30, 40)  # V4.4：新增 5 分鐘快速局
 
 
 def _error(message, status=400, game=None):

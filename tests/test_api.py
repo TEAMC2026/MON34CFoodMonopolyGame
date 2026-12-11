@@ -121,3 +121,12 @@ def test_play_full_game_via_api(client):
     assert s["phase"] == "await_roll" and s["results"] is None
     assert [p["name"] for p in s["players"]] == ["小明", "小華"]
     assert all(p["cash"] == 2000 and p["position"] == 0 and not p["properties"] for p in s["players"])
+
+
+def test_five_minute_time_limit(client):
+    """V4.4：可以選擇 5 分鐘的遊戲時間"""
+    meta = client.get("/api/meta").get_json()
+    assert 5 in meta["rules"]["time_limit_options"]
+    res = client.post("/api/games", json={"players": PLAYERS, "time_limit_minutes": 5})
+    assert res.status_code == 201 or res.status_code == 200
+    assert res.get_json()["state"]["time_limit"] == 300

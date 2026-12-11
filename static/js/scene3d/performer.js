@@ -372,28 +372,60 @@ export class Performer {
     const yaw = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.random() * Math.PI * 2);
     const qf = yaw.multiply(new THREE.Quaternion().setFromEuler(FACE_UP[value] || FACE_UP[1]));
     const axis = new V3(Math.random() - 0.5, 0.4, Math.random() - 0.5).normalize();
-    const spins = Math.PI * 2 * (2 + Math.random());
+    const spins = Math.PI * 2 * (4 + Math.random() * 1.5); // V4.4：多轉幾圈，看得出在翻滾
     const qs = new THREE.Quaternion();
-    const start = home.clone();
-    const end = home.clone().add(new V3((Math.random() - 0.5) * 0.25, 0, (Math.random() - 0.5) * 0.1));
-    sfx.card();
     const dw = new V3();
     d.getWorldPosition(dw);
-    this.cam.cut(this.cam.focus(dw.add(new V3(0, 0.15, 0)), { dist: 2.2, pitch: 42 }), { name: "dice" });
+    // V4.4：先讓鏡頭到位，再開始擲骰（避免鏡頭還在移動時骰子已經落地）
+    this.cam.cut(this.cam.focus(dw.add(new V3(0, 0.38, 0)), { dist: 2.9, pitch: 36 }), { name: "dice", dur: 0.35 });
+    const big = 1.25; // 擲骰時骰子放大一點，比較看得清楚
+    // 1) 搖骰：骰子浮起、在空中快速搖晃
+    const lift = home.clone().add(new V3(0, 0.32, 0));
+    const shakeQ = new THREE.Quaternion();
     await this.tweens.add({
-      dur: 0.9,
+      dur: 0.55,
+      update: (e, t) => {
+        d.position.lerpVectors(home, lift, ease.out(Math.min(1, t / 0.35)));
+        d.position.x += Math.sin(t * 46) * 0.035;
+        d.position.z += Math.cos(t * 39) * 0.02;
+        shakeQ.setFromEuler(new THREE.Euler(Math.sin(t * 31) * 0.9, t * 9, Math.cos(t * 27) * 0.9));
+        d.quaternion.copy(shakeQ);
+        d.scale.setScalar(1 + (big - 1) * Math.min(1, t / 0.3));
+      },
+    }).promise;
+    if (this.skipping) { d.position.copy(home); d.quaternion.copy(qf); d.scale.setScalar(1); return; }
+    sfx.card();
+    // 2) 擲出：拋高、翻滾、彈跳三次後停在對應點數
+    const start = d.position.clone();
+    const end = home.clone().add(new V3((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.16));
+    const q0 = d.quaternion.clone();
+    const bounces = [[0, 0.5, 0.62], [0.5, 0.75, 0.26], [0.75, 0.9, 0.1], [0.9, 1, 0.03]];
+    let lastB = 0;
+    await this.tweens.add({
+      dur: 1.45,
       update: (e, t) => {
         const k = ease.out(t);
         d.position.lerpVectors(start, end, k);
-        // 拋起後彈跳兩次
-        const h = t < 0.55 ? Math.sin((t / 0.55) * Math.PI) * 0.9 : t < 0.8 ? Math.sin(((t - 0.55) / 0.25) * Math.PI) * 0.18 : Math.sin(((t - 0.8) / 0.2) * Math.PI) * 0.05;
+        let h = 0;
+        for (let i = 0; i < bounces.length; i++) {
+          const [a, b, hh] = bounces[i];
+          if (t >= a && t < b) {
+            const u = (t - a) / (b - a);
+            // 第一段從手中高度出發
+            h = i === 0 ? (start.y - home.y) * (1 - u) + Math.sin(u * Math.PI) * hh : Math.sin(u * Math.PI) * hh;
+            if (i > lastB) { lastB = i; if (!this.skipping && i < 3) sfx.dice(); }
+            break;
+          }
+        }
         d.position.y = home.y + h;
-        qs.setFromAxisAngle(axis, spins * (1 - ease.out(Math.min(1, t / 0.85))));
+        qs.setFromAxisAngle(axis, spins * (1 - ease.out(Math.min(1, t / 0.92))));
         d.quaternion.copy(qf).multiply(qs);
+        if (t < 0.08) d.quaternion.slerp(q0, 1 - t / 0.08);
+        d.scale.setScalar(big);
       },
       done: () => { d.position.copy(end); d.position.y = home.y; d.quaternion.copy(qf); if (!this.skipping) sfx.dice(); },
     }).promise;
-    if (this.skipping) return;
+    if (this.skipping) { d.scale.setScalar(1); return; }
     // 停止時輕微晃動 + 點數放大亮光
     const world = new V3();
     d.getWorldPosition(world);
@@ -402,7 +434,7 @@ export class Performer {
     this.popSprite(num, world.clone().add(new V3(0, 0.45, 0)), { dur: 1.1, rise: 0.25 });
     await this.tweens.add({
       dur: 0.35,
-      update: (e, t) => { const s = 1 + Math.sin(t * Math.PI) * 0.35; d.scale.setScalar(s); d.rotation.z += Math.sin(t * 20) * 0.01; },
+      update: (e, t) => { const s = 1.25 + Math.sin(t * Math.PI) * 0.35 - 0.25 * t; d.scale.setScalar(s); },
       done: () => d.scale.setScalar(1),
     }).promise;
     this.cam.release();
