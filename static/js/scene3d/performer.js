@@ -57,27 +57,66 @@ export class Performer {
     return new V3(Math.sin(lm.rotation.y), 0, Math.cos(lm.rotation.y));
   }
 
-  /** 抵達店家：鏡頭降低、從角色附近仰視店家招牌（第一人稱感） */
-  shotArrive(tileIndex) {
+  /**
+   * 店家正面鏡頭（抵達店家、選擇購買、購買演出共用）：
+   * 鏡頭在棋盤內側、正對店家門面，角色站在店門前「面向鏡頭」，招牌與店面在角色身後上方。
+   * 回傳鏡頭位置，供購買演出計算地契位置。
+   */
+  frontPose(tileIndex, playerId) {
     const tile = this.b.tiles[tileIndex];
-    const lm = tile.landmark;
-    if (!lm) return;
-    const front = this.shopFront(lm);
-    const side = new V3(front.z, 0, -front.x);
+    const lm = tile && tile.landmark;
+    const tk = this.b.tokens.get(playerId);
+    if (!lm || !tk) return null;
+    const F = this.shopFront(lm);                  // 店面朝向（朝棋盤內側）
+    const S = new V3(F.z, 0, -F.x);                // 沿街方向
+    const t = this.b.meta.board[tileIndex];
+    const T = new V3(t.col - 4, this.b.tileTop, t.row - 2);   // 格子中心
+    const portrait = this.b.portrait;
+    // 店門口（招牌正下方）
+    const shopFront = lm.position.clone().addScaledVector(F, 0.36);
+    const signY = lm.userData.signY ?? 0.5;
     const h = lm.userData.height || 1;
-    const inside = tile.side !== "bottom"; // 近側攤位朝外，鏡頭放在攤位前方
-    // 從斜側方低角度仰視招牌，角色在畫面一側，不會擋住招牌
-    const camY = inside ? (tile.side === "right" ? 0.48 : 0.56) : 0.26;
-    // 近側攤位前方有一排盆栽，鏡頭放在盆栽內側
-    const pos = lm.position.clone().add(front.clone().multiplyScalar(inside ? 1.0 : 0.62)).add(side.clone().multiplyScalar(inside ? 1.25 : 1.0));
-    pos.y = camY;
-    const target = lm.position.clone().add(front.clone().multiplyScalar(0.35)).add(side.clone().multiplyScalar(0.1));
-    target.y = Math.min(0.95, Math.max(0.5, h * 0.6));
-    // 購買面板停在畫面右下（手機在下方），讓招牌落在面板以外的區域
-    const dir = target.clone().sub(pos).normalize();
-    if (this.b.portrait) target.y -= 0.3;
-    else target.add(new V3(-dir.z, 0, dir.x).multiplyScalar(0.34));
-    this.cam.cut(this.cam.look(pos, target, 50), { name: "arrive" });
+    // 鏡頭正對店門：在棋盤內側、略低於角色頭部的高度，微微仰視
+    const pos = T.clone().addScaledVector(F, portrait ? 2.45 : 2.05);
+    pos.y = T.y + 0.36;
+    const target = shopFront.clone();
+    target.y = Math.min(signY + 0.28, h * 0.55 + 0.1);
+    target.lerp(new V3(T.x, T.y + 0.5, T.z), 0.25);
+    // 購買面板在畫面正下方：主體往上移一些
+    target.y -= portrait ? 0.22 : 0.1;
+    // 角色站到招牌旁邊（同一格內，只是畫面站位），正面朝向鏡頭；同格其他玩家站到另一側
+    const side = portrait ? 0.3 : 0.42;
+    const me = S.clone().multiplyScalar(side).addScaledVector(F, 0.12);
+    const faceFrom = T.clone().add(me);
+    const faceYaw = Math.atan2(pos.x - faceFrom.x, pos.z - faceFrom.z);
+    return { pose: this.cam.look(pos, target, portrait ? 48 : 42), faceYaw, camPos: pos, F, S, T, me, side };
+  }
+
+  /** 切到店家正面鏡頭，並讓角色轉身面向鏡頭 */
+  shotFront(tileIndex, playerId, name = "arrive", dur = 0.45) {
+    const fp = this.frontPose(tileIndex, playerId);
+    if (!fp) return null;
+    if (this.cam.cut(fp.pose, { name, dur })) {
+      // 鏡頭會經過中央展示台上方，暫時收起展示台避免穿模
+      this.b.hideStageForShot(true);
+      this.b.setFace(playerId, fp.faceYaw);
+      this.b.setStage(playerId, fp.me);
+      // 同一格的其他玩家讓到另一邊，也面向鏡頭
+      for (const tk of this.b.tokens.values()) {
+        if (tk.id === playerId || tk.tile !== tileIndex || tk.bankrupt) continue;
+        const off = fp.S.clone().multiplyScalar(-fp.side).addScaledVector(fp.F, -0.05);
+        this.b.setStage(tk.id, off);
+        const from = fp.T.clone().add(off);
+        this.b.setFace(tk.id, Math.atan2(fp.camPos.x - from.x, fp.camPos.z - from.z));
+      }
+    }
+    return fp;
+  }
+
+  /** 相容舊介面：抵達店家鏡頭 = 店家正面鏡頭 */
+  shotArrive(tileIndex, playerId) {
+    const id = playerId ?? this.b.lastState?.current;
+    return this.shotFront(tileIndex, id, "arrive");
   }
 
   podiumCenter() {
@@ -374,8 +413,8 @@ export class Performer {
     const r = this.rig(ev.player);
     const head = this.tokenPos(ev.player, 1.45);
     if (t.type === "store") {
-      this.shotArrive(ev.tile);
-      r?.play("lookUp");
+      this.shotFront(ev.tile, ev.player, "arrive");
+      r?.play("sniff"); // 面向鏡頭：開心跳起、聞到香氣
       sfx.sign();
       const lm = tile.landmark;
       if (lm) {
@@ -438,16 +477,13 @@ export class Performer {
     const color = owner ? owner.character_info.color : "#c9a24b";
     const start = this.deedPos();
     const front = this.tokenPos(ev.player, 0.95);
-    const cam = this.b.camera.position;
-    const toCam = new V3(cam.x - front.x, 0, cam.z - front.z).normalize().multiplyScalar(0.22);
-    const side = new V3(toCam.z, 0, -toCam.x).normalize().multiplyScalar(-0.42);
-    const holdAt = front.clone().add(toCam).add(side).add(new V3(0, 0.12, 0));
     if (lm && lm.userData.flag) lm.userData.flag.scale.set(1, 0.01, 1); // 蓋章後才升旗
-    {
-      const mid = front.clone();
-      if (lm) mid.lerp(lm.position.clone().add(new V3(0, 0.6, 0)), 0.35);
-      this.cam.cut(this.cam.focus(mid, { dist: 2.5, pitch: 26, yaw: -12 }), { name: "buy" });
-    }
+    // 正面鏡頭：角色面向鏡頭蓋章，地契停在角色身旁（不擋住臉）
+    const fp = this.shotFront(ev.tile, ev.player, "buy");
+    const camPos = fp ? fp.camPos : this.b.camera.position.clone();
+    const toCam = new V3(camPos.x - front.x, 0, camPos.z - front.z).normalize();
+    const away = fp ? fp.S.clone().multiplyScalar(-1) : new V3(toCam.z, 0, -toCam.x);
+    const holdAt = front.clone().addScaledVector(toCam, 0.28).addScaledVector(away, 0.4).add(new V3(0, 0.1, 0));
     const card = this.deedCard();
     this.track(card);
     card.position.copy(start);

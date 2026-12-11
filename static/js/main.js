@@ -70,8 +70,9 @@ function renderSetup() {
   const list = $("player-setup-list");
   list.innerHTML = "";
   const active = app.setup.players.slice(0, app.setup.count);
+  // V4.2：角色可以自由選擇（不再鎖住別人已選的角色），只在角色重複時提示並阻止開始遊戲
+  const dupSeats = (i) => active.map((q, j) => (j !== i && q.character === active[i].character ? j + 1 : 0)).filter(Boolean);
   active.forEach((p, i) => {
-    const taken = new Set(active.filter((_, j) => j !== i).map((q) => q.character));
     const input = el("input", { type: "text", maxlength: "12", value: p.name, "aria-label": `第 ${i + 1} 位玩家名稱`, id: `pname-${i}` });
     input.addEventListener("input", () => { p.name = input.value; });
     const options = el("div", { class: "char-options", role: "radiogroup", "aria-label": `第 ${i + 1} 位玩家角色` });
@@ -81,15 +82,27 @@ function renderSetup() {
         type: "button", role: "radio", class: "char-option" + (on ? " on" : ""),
         "aria-checked": on ? "true" : "false", title: c.trait, "data-char": c.id,
       }, [avatarNode(c, "char-avatar"), `${c.name}（${c.animal}）`]);
-      b.disabled = taken.has(c.id);
+      // 顯示其他玩家已選（僅提示，仍可點選）
+      const others = active.map((q, j) => (j !== i && q.character === c.id ? j + 1 : 0)).filter(Boolean);
+      if (others.length) {
+        b.classList.add("taken");
+        b.appendChild(el("small", { class: "char-taken" }, `第${others.join("、")}位已選`));
+        b.title = `${c.trait}（第 ${others.join("、")} 位玩家已選擇）`;
+      }
       b.addEventListener("click", () => { p.character = c.id; renderSetup(); });
       options.appendChild(b);
     }
-    list.appendChild(el("div", { class: "player-setup" }, [
+    const dups = dupSeats(i);
+    list.appendChild(el("div", { class: "player-setup" + (dups.length ? " conflict" : "") }, [
       el("div", { class: "player-setup-head" }, [el("span", { class: "seat" }, `第 ${i + 1} 順位`), input]),
       options,
-    ]));
+      dups.length ? el("p", { class: "char-conflict", role: "alert" }, `⚠ 與第 ${dups.join("、")} 位玩家的角色重複，請換一個角色`) : null,
+    ].filter(Boolean)));
   });
+  // 有重複時停用「開始遊戲」並說明原因
+  const conflict = new Set(active.map((q) => q.character)).size !== active.length;
+  $("btn-start").disabled = conflict;
+  $("setup-error").textContent = conflict ? "每位玩家必須選擇不同的角色，請先修正重複的角色。" : "";
   const sel = $("time-limit");
   if (!sel.options.length) {
     for (const m of app.meta.rules.time_limit_options) sel.appendChild(el("option", { value: String(m) }, `${m} 分鐘`));

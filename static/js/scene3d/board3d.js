@@ -35,7 +35,8 @@ function tileSide(t) {
 }
 const OUTWARD = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 // 店面朝向：遠側與兩側朝向棋盤，近側朝向鏡頭（避免背對玩家）
-const FACING = { top: 0, bottom: 0, left: Math.PI / 2, right: -Math.PI / 2 };
+// 所有店面都朝向棋盤（V4.2：近側店面也轉向棋盤，選擇購買時才能從正面拍到店門與角色）
+const FACING = { top: 0, bottom: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
 
 function travelDir(i, n) {
   // 依格號判斷前進方向（順時針）
@@ -83,6 +84,7 @@ export class Board3D {
     this.ambient = opts.ambient !== false; // V3.0：待機 / 環境動畫（減少動態效果時關閉）
     this.dimLevel = 1;
     this.floorY = FLOOR_Y;
+    this.tileTop = TILE_TOP;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -597,6 +599,7 @@ export class Board3D {
       const prevTile = tk.tile;
       tk.tile = pos;
       if (prevTile === null) {
+        tk.shown = null; // 直接放到位置，不要滑過去
         tk.pos.copy(target);
         tk.to.copy(target);
         tk.moving = false;
@@ -1124,6 +1127,9 @@ export class Board3D {
           tk.bounceT = now;
           if (this.ambientOn() && !(this.opts.shouldAnimate && !this.opts.shouldAnimate())) sfxStep();
         }
+      } else if (!tk.scripted && tk.faceYaw !== undefined && tk.faceYaw !== null && !tk.podium) {
+        // 店家正面鏡頭：角色轉身面向鏡頭
+        tk.targetYaw = tk.faceYaw;
       } else if (!tk.scripted) {
         tk.targetYaw = faceCam;
         // 跟隨視角：被跟隨的角色面向前進方向（看到角色背影與前方街道）
@@ -1139,7 +1145,12 @@ export class Board3D {
       let squash = 1;
       if (bt >= 0 && bt < 0.25) squash = 1 - Math.sin((bt / 0.25) * Math.PI) * 0.1;
       const lift = tk.rig.lift;
-      tk.group.position.set(tk.pos.x, tk.pos.y + y + lift, tk.pos.z);
+      // 正面鏡頭站位：平順走到招牌旁（結束後回到原本的位置）
+      const base = tk.stageTarget && !tk.moving && !tk.scripted && !tk.podium ? tk.stageTarget : tk.pos;
+      if (!tk.shown) tk.shown = tk.pos.clone();
+      if (tk.moving || tk.scripted || tk.podium) tk.shown.copy(tk.pos);
+      else tk.shown.lerp(base, 1 - Math.exp(-dt * 7));
+      tk.group.position.set(tk.shown.x, tk.pos.y + y + lift, tk.shown.z);
       tk.ch.scale.set(tk.ch.userData.baseScale * (2 - squash), tk.ch.userData.baseScale * squash, tk.ch.userData.baseScale * (2 - squash));
       const air = y + lift;
       tk.shadow.position.y = -air + 0.006;
@@ -1216,7 +1227,7 @@ export class Board3D {
   emitUi(evt) { if (this.opts.onUi) this.opts.onUi(evt); }
 
   setStageVisible(v) {
-    this.stage.visible = v;
+    this.stage.visible = v && !this.stageHidden;
     for (const d of this.decks) { d.deck.visible = v; d.label.visible = v; }
   }
 
@@ -1229,6 +1240,7 @@ export class Board3D {
 
   skipPerformances() {
     this.performer.skip();
+    this.clearFaces();
     this.followId = null;
     this.director.snap({ keepShot: !!this.performer.podium });
     this.dirty = true;
@@ -1252,10 +1264,51 @@ export class Board3D {
     }
     const keep = { buy_decision: "arrive", answer_question: "card" }[state.phase];
     if (keep && this.director.shot && this.director.shot.name === keep) return;
+    // 選擇購買時（例如跳過動畫或重新整理後）也要回到店家正面鏡頭
+    if (state.phase === "buy_decision" && state.pending && this.director.enabled) {
+      if (this.performer.shotFront(state.pending.tile, state.current, "arrive")) return;
+    }
+    this.clearFaces();
     this.director.release();
   }
 
   setFollow(id) { this.followId = id; this.dirty = true; }
+
+  /** 讓角色面向指定方向（店家正面鏡頭用）；clearFaces() 恢復一般朝向 */
+  setFace(id, yaw) {
+    const tk = this.tokens.get(id);
+    if (tk) tk.faceYaw = yaw;
+    this.dirty = true;
+  }
+
+  /** 店家正面鏡頭時的站位（相對於格子中心，只影響畫面，不影響棋子所在格） */
+  setStage(id, offset) {
+    const tk = this.tokens.get(id);
+    if (!tk) return;
+    const t = this.meta.board[tk.tile ?? 0];
+    tk.stageTarget = new THREE.Vector3(t.col - 4, TILE_TOP, t.row - 2).add(offset);
+    this.dirty = true;
+  }
+
+  clearFaces() {
+    for (const tk of this.tokens.values()) { tk.faceYaw = null; tk.stageTarget = null; }
+    this.hideStageForShot(false);
+  }
+
+  /** 正面鏡頭期間暫時隱藏中央展示台；恢復時等鏡頭離開（約 0.5 秒）再顯示 */
+  hideStageForShot(hide) {
+    clearTimeout(this.stageTimer);
+    if (hide) {
+      this.stageHidden = true;
+      this.stage.visible = false;
+      return;
+    }
+    if (!this.stageHidden) return;
+    this.stageHidden = false;
+    this.stageTimer = setTimeout(() => {
+      if (!this.stageHidden && !this.performer.podium) this.stage.visible = true;
+    }, 520);
+  }
 
   setAutoCam(on) {
     this.autoCamPref = !!on;

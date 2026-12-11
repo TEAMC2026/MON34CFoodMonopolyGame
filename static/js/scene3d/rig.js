@@ -10,7 +10,7 @@ const env = (t, a = 0.18, b = 0.2) => Math.min(clamp01(t / a), clamp01((1 - t) /
 
 // 各動作的預設長度（秒）；Infinity 代表持續到被清除
 export const ACTION_DUR = {
-  lookUp: 1.3, cheer: 1.1, stamp: 1.5, pay: 1.2, correct: 1.3, wrong: 1.4, wave: 1.3,
+  lookUp: 1.3, sniff: 1.4, cheer: 1.1, stamp: 1.5, pay: 1.2, correct: 1.3, wrong: 1.4, wave: 1.3,
   readCard: 1.2, surprised: 0.9, sad: 1.4, clap: Infinity, victory: Infinity, sigh: Infinity, hop: 0.45,
 };
 
@@ -242,6 +242,22 @@ export class CharacterRig {
         P.armL.rotation.z -= 0.25 * e;
         P.armR.rotation.z += 0.25 * e;
         return { y: t > 0.45 ? 0.4 : 1.15, x: 1, rz: 0 };
+      }
+      case "sniff": { // 抵達店家（面向鏡頭）：開心跳起、張開雙手、聞到香氣陶醉
+        const e = env(t, 0.15, 0.2);
+        this.lift = t < 0.32 ? bell(t / 0.32) * 0.18 : 0;
+        P.armL.rotation.z -= 0.9 * e;
+        P.armR.rotation.z += 0.9 * e;
+        P.armL.rotation.x -= 0.35 * e;
+        P.armR.rotation.x -= 0.35 * e;
+        if (t > 0.35 && t < 0.85) {
+          P.head.position.y += Math.sin(el * 24) * 0.008;   // 吸鼻子
+          P.head.rotation.x -= 0.12 * Math.sin(((t - 0.35) / 0.5) * Math.PI);
+          P.head.rotation.z += Math.sin(el * 5) * 0.08;
+        }
+        if (P.earL) P.earL.rotation.z += 0.12 * e;
+        if (P.earR) P.earR.rotation.z -= 0.12 * e;
+        return { y: t > 0.35 ? 0.35 : 1.15, x: 1.05, rz: 0 };
       }
       case "cheer": { // 獲得獎勵：開心跳躍、雙手舉起
         const e = env(t, 0.15, 0.2);

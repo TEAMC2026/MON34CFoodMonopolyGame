@@ -581,3 +581,32 @@ select {
   .b3-decision { left: .45rem; right: .45rem; bottom: .45rem; width: auto; padding: .5rem .65rem; max-height: 55%; overflow: auto; }
   .b3-decision-kv { grid-template-columns: auto 1fr auto 1fr; font-size: .82rem; margin: .3rem 0 .4rem; }
 }
+
+/* V4.2：購買面板改到畫面「正下方中央」，橫向精簡排版，角色與店面在畫面正中央 */
+.b3-decision {
+  left: 50%; right: auto; bottom: .55rem; transform: translateX(-50%);
+  width: min(620px, calc(100% - 1.2rem));
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "head actions" "kv actions";
+  column-gap: .9rem; align-items: center; padding: .5rem .8rem .55rem;
+  animation: dockUp .3s cubic-bezier(.2,.8,.3,1.2);
+}
+@keyframes dockUp { from { transform: translate(-50%, 14px); opacity: 0; } }
+.b3-decision-head { grid-area: head; padding-right: 0; }
+.b3-decision-kv { grid-area: kv; grid-template-columns: repeat(4, auto); justify-content: start; gap: .05rem .5rem; margin: .25rem 0 0; font-size: .84rem; }
+.b3-decision-kv dd { text-align: left; margin-right: .6rem; }
+.b3-decision-actions { grid-area: actions; flex-direction: column; flex-wrap: nowrap; }
+.b3-decision-actions .btn { min-width: 9.5rem; }
+.b3-decision-close { top: -.7rem; right: -.5rem; box-shadow: var(--shadow); }
+@media (max-width: 560px) {
+  .b3-decision { left: 50%; right: auto; width: calc(100% - .9rem); grid-template-columns: 1fr; grid-template-areas: "head" "kv" "actions"; max-height: none; overflow: visible; }
+  .b3-decision-kv { grid-template-columns: auto 1fr auto 1fr; }
+  .b3-decision-actions { flex-direction: row; margin-top: .35rem; }
+  .b3-decision-actions .btn { min-width: 0; }
+  .b3-decision-close { top: -.6rem; right: -.3rem; }
+}
+
+/* V4.2：角色自由選擇，重複時提示 */
+.char-option.taken { border-style: dashed; }
+.char-option .char-taken { font-size: .7rem; color: var(--ink-soft); margin-left: .25rem; }
+.player-setup.conflict { border-color: var(--brick); box-shadow: 0 0 0 2px rgba(166,90,75,.25); }
+.char-conflict { margin: .4rem 0 0; color: var(--brick); font-weight: 800; font-size: .88rem; }

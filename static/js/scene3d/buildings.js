@@ -192,7 +192,7 @@ export function makeShopHouse({ name, food, tier = "tall", seed = 1 }) {
   const flag = ownerFlag();
   flag.position.set(W / 2 - 0.12, top - 0.02, tier === "low" ? -D * 0.35 : -D * 0.1);
   g.add(flag);
-  g.userData = { signMat, flag, lanterns, banner, food: foodModel, height: top };
+  g.userData = { signMat, flag, lanterns, banner, food: foodModel, height: top, signY: G - 0.06 };
   return g;
 }
 
