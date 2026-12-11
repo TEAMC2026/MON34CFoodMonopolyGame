@@ -328,3 +328,38 @@ export function flyToPanel({ kind = "coin", player, x, y }) {
     card.classList.add(kind === "deed" ? "pcard-hit-deed" : "pcard-hit");
   };
 }
+
+// ------------------------------------------------------------- 修正：3D 模式的購買面板（不遮擋抵達店家的動畫與鏡頭）
+let dockKey = "";
+export function showDecisionDock({ key = "", tag = "", title = "", rows = [], actions = [] }) {
+  const d = $("b3-decision");
+  if (!d) return;
+  d.innerHTML = "";
+  dockKey = key;
+  const head = el("div", { class: "b3-decision-head" }, [
+    el("span", { class: "b3-decision-tag" }, tag),
+    el("b", { class: "b3-decision-title" }, title),
+  ]);
+  const dl = el("dl", { class: "b3-decision-kv" });
+  for (const [k, v] of rows) { dl.appendChild(el("dt", {}, k)); dl.appendChild(el("dd", {}, v)); }
+  const bar = el("div", { class: "b3-decision-actions" });
+  for (const a of actions) {
+    const btn = el("button", { type: "button", class: `btn ${a.primary ? "btn-primary" : "btn-ghost"}`, "data-action": a.action || "" }, a.label);
+    btn.addEventListener("click", () => {
+      bar.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      a.onClick();
+    });
+    bar.appendChild(btn);
+  }
+  const close = el("button", { type: "button", class: "b3-decision-close", "aria-label": "收起購買面板（可用下方「查看店家」再打開）", title: "收起" }, "×");
+  close.addEventListener("click", () => hideDecisionDock());
+  d.append(close, head, dl, bar);
+  d.hidden = false;
+}
+export function hideDecisionDock() {
+  const d = $("b3-decision");
+  if (d) { d.hidden = true; d.innerHTML = ""; }
+  dockKey = "";
+}
+export function decisionDockKey() { return dockKey; }
+export function decisionDockOpen() { const d = $("b3-decision"); return !!d && !d.hidden; }

@@ -36,6 +36,8 @@ def test_index_has_importmap_and_3d_container(client):
     assert 'id="btn-autocam"' in html
     assert 'id="btn-fps"' in html
     assert 'id="anim-text"' in html
+    # V4.1：3D 購買面板（不遮擋動畫）
+    assert 'id="b3-decision"' in html
 
 
 def test_scene_modules_present():

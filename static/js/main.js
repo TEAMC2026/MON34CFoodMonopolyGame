@@ -12,6 +12,15 @@ const STORAGE_KEY = "tainan-food-monopoly:game";
 const SETUP_KEY = "tainan-food-monopoly:setup";
 const VIEW_KEY = "tainan-food-monopoly:view";
 const TIME_MODES = ["auto", "morning", "noon", "afternoon", "night"];
+// 視角：斜俯視 → 跟隨（第三人稱）→ 環繞 → 頂視角
+const VIEW_MODES = ["tilt", "chase", "orbit", "top"];
+const VIEW_LABEL = { tilt: "斜俯視", chase: "跟隨", orbit: "環繞", top: "頂視角" };
+const VIEW_HINT = {
+  tilt: "拖曳平移・滾輪 / 雙指縮放・點格子看詳情",
+  chase: "第三人稱跟隨目前玩家・左右拖曳轉向・滾輪拉近拉遠",
+  orbit: "拖曳旋轉與調整角度・滾輪 / 雙指縮放・點格子看詳情",
+  top: "頂視角：看清所有格號與路線・拖曳平移",
+};
 const TIME_LABEL = { auto: "自動", morning: "早晨", noon: "中午", afternoon: "下午", night: "晚上" };
 const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -295,8 +304,24 @@ function renderControl() {
 function syncPhaseModal(force = false) {
   const s = app.state;
   if (!s || locked()) return;
+  if (s.phase !== "buy_decision") ui.hideDecisionDock();
   if (s.phase === "buy_decision") {
     const t = app.meta.board[s.pending.tile];
+    // 3D 模式：改用不遮擋畫面中央的購買面板（停在 3D 畫面右下角，不加深色背景），讓抵達店家的鏡頭與動畫保持可見
+    if (app.board && app.board.mode === "3d") {
+      if (ui.isOpen("modal-card")) ui.closeCard();
+      if (!force && ui.decisionDockKey() === `buy-${s.version}`) return;
+      ui.showDecisionDock({
+        key: `buy-${s.version}`,
+        tag: "美食店", title: t.name,
+        rows: [["招牌美食", t.food], ["購買價格", money(t.price)], ["過路費", money(t.toll)], ["你的現金", money(s.players[s.current].cash)]],
+        actions: [
+          { label: `📜 購買 ${money(t.price)}`, primary: true, action: "buy", onClick: () => sendAction("buy") },
+          { label: "跳過購買", action: "skip_buy", onClick: () => sendAction("skip_buy") },
+        ],
+      });
+      return;
+    }
     if (!force && ui.isOpen("modal-card") && $("card-sheet").dataset.key === `buy-${s.version}`) return;
     ui.showCard({
       tag: "美食店", tagClass: "store", title: t.name,
@@ -334,6 +359,7 @@ async function sendAction(action, data) {
   app.busy = true;
   renderControl();
   document.querySelectorAll("#card-actions button, #card-body .option").forEach((b) => { b.disabled = true; });
+  ui.hideDecisionDock(); // 送出後立即收起購買面板，避免重複點擊
   const prev = app.state;
   try {
     const res = await api.action(prev.id, { action, player: prev.current, version: prev.version, data: data || {} });
@@ -675,7 +701,7 @@ function loadViewPrefs() {
     return {
       mode: v.mode === "2d" ? "2d" : defaults.mode,
       quality: v.quality === "low" || v.quality === "high" ? v.quality : defaults.quality,
-      view: v.view === "top" ? "top" : "tilt",
+      view: VIEW_MODES.includes(v.view) ? v.view : "tilt",
       time: TIME_MODES.includes(v.time) ? v.time : "auto",
       sound: v.sound !== false,
       autoCam: v.autoCam !== false,
@@ -743,14 +769,18 @@ async function initBoard() {
     const mode = app.board.setMode(app.board.mode === "3d" ? "2d" : "3d");
     app.viewPrefs.mode = mode;
     saveViewPrefs();
+    ui.hideDecisionDock();
+    syncPhaseModal(true); // 2D 用卡牌視窗、3D 用購買面板
+    renderControl();
   });
   $("btn-view").addEventListener("click", () => {
     const b3 = app.board.board3d;
     if (!b3) return;
-    b3.setView(b3.view === "top" ? "tilt" : "top");
+    b3.setView(VIEW_MODES[(VIEW_MODES.indexOf(b3.view) + 1) % VIEW_MODES.length]);
     app.viewPrefs.view = b3.view;
     saveViewPrefs();
     updateViewControls();
+    ui.toast(`視角：${VIEW_LABEL[b3.view]}`);
   });
   $("btn-zoom-in").addEventListener("click", () => app.board.board3d && app.board.board3d.zoomBy(1 / 1.2));
   $("btn-zoom-out").addEventListener("click", () => app.board.board3d && app.board.board3d.zoomBy(1.2));
@@ -810,7 +840,9 @@ function updateViewControls() {
   mb.textContent = is3d ? "2D 棋盤" : "3D 場景";
   mb.setAttribute("aria-pressed", is3d ? "true" : "false");
   if (b.board3d) {
-    $("btn-view").textContent = b.board3d.view === "top" ? "斜俯視" : "頂視角";
+    $("btn-view").textContent = `🎥 ${VIEW_LABEL[b.board3d.view]}`;
+    $("btn-view").setAttribute("aria-label", `目前視角：${VIEW_LABEL[b.board3d.view]}（按一下切換）`);
+    $("board3d-hint").textContent = VIEW_HINT[b.board3d.view];
     $("btn-quality").textContent = b.board3d.quality === "high" ? "畫質：高" : "畫質：低";
     $("btn-time").textContent = `時段：${TIME_LABEL[app.viewPrefs.time]}`;
     $("btn-sound").textContent = app.viewPrefs.sound ? "音效：開" : "音效：關";

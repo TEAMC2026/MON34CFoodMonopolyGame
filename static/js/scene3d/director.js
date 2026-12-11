@@ -37,7 +37,8 @@ export class CameraDirector {
 
   /** 以預設鏡頭方向為基準，對準某個點的鏡頭 */
   focus(target, { dist = 2.6, pitch = 34, yaw = 0, fov = 40 } = {}) {
-    const az = this.b.azimuth + yaw * DEG;
+    const base = this.b.defYaw !== undefined ? this.b.defYaw : this.b.azimuth;
+    const az = base + yaw * DEG;
     const p = pitch * DEG;
     const t = target.clone();
     return {

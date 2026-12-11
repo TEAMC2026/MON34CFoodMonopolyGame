@@ -73,6 +73,10 @@ export class Performer {
     pos.y = camY;
     const target = lm.position.clone().add(front.clone().multiplyScalar(0.35)).add(side.clone().multiplyScalar(0.1));
     target.y = Math.min(0.95, Math.max(0.5, h * 0.6));
+    // 購買面板停在畫面右下（手機在下方），讓招牌落在面板以外的區域
+    const dir = target.clone().sub(pos).normalize();
+    if (this.b.portrait) target.y -= 0.3;
+    else target.add(new V3(-dir.z, 0, dir.x).multiplyScalar(0.34));
     this.cam.cut(this.cam.look(pos, target, 50), { name: "arrive" });
   }
 
@@ -571,7 +575,7 @@ export class Performer {
     card.position.copy(start);
     // 特寫：鏡頭正對卡片
     {
-      const az = this.b.azimuth, p = 20 * DEG_P, dist = 1.85 * (this.b.portrait ? 1.2 : 1);
+      const az = this.b.defYaw ?? this.b.azimuth, p = 20 * DEG_P, dist = 1.85 * (this.b.portrait ? 1.2 : 1);
       const pos = hover.clone().add(new V3(Math.sin(az) * Math.cos(p) * dist, Math.sin(p) * dist, Math.cos(az) * Math.cos(p) * dist));
       this.cam.cut(this.cam.look(pos, hover.clone().add(new V3(0, -0.05, 0)), 40), { name: "card" });
     }

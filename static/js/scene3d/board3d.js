@@ -26,6 +26,7 @@ const BOARD_HZ = 2.8;
 const SIDE_TIER = { top: "tall", left: "mid", right: "low", bottom: "low" };
 const TIER_SCALE = { tall: 1, mid: 0.8, low: 0.6 };
 const DEG = Math.PI / 180;
+const VIEWS = ["tilt", "chase", "orbit", "top"];
 
 function tileSide(t) {
   if (t.row === 0) return "top";
@@ -668,11 +669,21 @@ export class Board3D {
   }
 
   // ================================================================ 鏡頭
+  /**
+   * 視角：tilt（斜俯視）/ chase（第三人稱跟隨：在目前玩家身後、約胸口高度平視前方）/
+   * orbit（環繞：拖曳可自由旋轉、調整俯角）/ top（頂視角）
+   */
   setView(view) {
     this.director.release();
-    this.view = view === "top" ? "top" : "tilt";
+    this.view = VIEWS.includes(view) ? view : "tilt";
     this.pan.set(0, 0);
     this.zoom = 1;
+    this.orbitYaw = this.view === "orbit" ? -0.5 : 0;
+    this.orbitPitch = 34;
+    this.chaseYaw = 0;
+    this.chaseState = null;
+    this.labelYaw = null;
+    this.dirty = true;
   }
 
   zoomBy(f) {
@@ -684,6 +695,9 @@ export class Board3D {
     this.director.release();
     this.zoom = 1;
     this.pan.set(0, 0);
+    this.orbitYaw = this.view === "orbit" ? -0.5 : 0;
+    this.orbitPitch = 34;
+    this.chaseYaw = 0;
   }
 
   /** 依視窗大小決定取景距離，讓整個棋盤留在畫面中 */
@@ -732,7 +746,7 @@ export class Board3D {
     const aspect = w / h;
     const az = aspect < 1.05 ? Math.PI / 2 : 0; // 直式 / 窄視窗：棋盤長邊改為上下方向
     const pitch = this.view === "top" ? 88 * DEG : 45 * DEG;
-    const key = `${aspect.toFixed(3)}|${this.view}`;
+    const key = `${aspect.toFixed(3)}|${this.view === "top" ? "top" : "tilt"}`;
     if (this.fitKey !== key) {
       this.fitKey = key;
       this.fit = this.fitDistance(pitch, az, aspect);
@@ -775,6 +789,10 @@ export class Board3D {
     if (cs.pitch > 80 * DEG) def.up.set(-Math.sin(az), 0, -Math.cos(az));
     def.fov = 40;
     def.off = tc.center;
+    if (this.view === "orbit") this.orbitPose(def, cs);
+    else if (this.view === "chase") this.chasePose(def, dt, snap);
+    // 事件鏡頭以「預設鏡頭的方向」為基準取景
+    this.defYaw = Math.atan2(def.pos.x - def.target.x, def.pos.z - def.target.z);
     if (snap) this.director.snap({ keepShot: true });
     const pose = this.director.resolve(def);
     const cam = this.camera;
@@ -789,14 +807,66 @@ export class Board3D {
       cam.setViewOffset(this.width, this.height, 0, offY, this.width, this.height);
     }
     this.camTarget = pose.target;
+    this.camYaw = Math.atan2(pose.pos.x - pose.target.x, pose.pos.z - pose.target.z);
+    // 跟隨 / 環繞視角：格子文字轉到最接近鏡頭的方向，維持可讀
+    if (this.view === "orbit" || this.view === "chase") this.setLabelYaw(Math.round(this.camYaw / (Math.PI / 2)) * (Math.PI / 2));
+    else this.setLabelYaw(this.azimuth);
+  }
+
+  /** 環繞視角：以棋盤為中心，方位角與俯角由玩家拖曳決定 */
+  orbitPose(def, cs) {
+    const az = this.azimuth + this.orbitYaw;
+    const p = this.orbitPitch * DEG;
+    const d = this.fit.d * this.zoom * 0.95;
+    const t = def.target.set(cs.px, 0.3, cs.pz);
+    def.pos.set(t.x + d * Math.cos(p) * Math.sin(az), t.y + d * Math.sin(p), t.z + d * Math.cos(p) * Math.cos(az));
+    def.up.set(0, 1, 0);
+    def.off = 0;
+  }
+
+  /** 前進方向（世界座標單位向量） */
+  forwardOf(tileIndex) {
+    const a = travelDir(tileIndex, this.meta.board.length);
+    return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+  }
+
+  /** 第三人稱跟隨視角：在角色身後偏右肩、約胸口到頭部高度，平視前方街道 */
+  chasePose(def, dt, snap) {
+    const s = this.lastState;
+    const id = this.followId !== null ? this.followId : (s ? s.current : 0);
+    const tk = this.tokens.get(id);
+    if (!tk || tk.tile === null) return;
+    const fwd = this.forwardOf(tk.tile).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.chaseYaw);
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const back = (this.portrait ? 2.2 : 1.75) * this.zoom; // 直式窄畫面稍微拉遠
+    const p = tk.pos;
+    const pos = p.clone().addScaledVector(fwd, -back).addScaledVector(right, 0.38);
+    pos.y = p.y + 0.62 + (this.zoom - 1) * 0.6;
+    const target = p.clone().addScaledVector(fwd, 2.4).addScaledVector(right, 0.12);
+    target.y = p.y + 0.42;
+    if (!this.chaseState || snap) this.chaseState = { pos: pos.clone(), target: target.clone() };
+    const k = 1 - Math.exp(-dt * 3.5);
+    this.chaseState.pos.lerp(pos, k);
+    this.chaseState.target.lerp(target, k);
+    def.pos.copy(this.chaseState.pos);
+    def.target.copy(this.chaseState.target);
+    def.up.set(0, 1, 0);
+    def.fov = 52;
+    def.off = 0;
+    this.chaseId = id;
+  }
+
+  setLabelYaw(yaw) {
+    if (this.labelYaw !== null && this.labelYaw !== undefined && Math.abs(this.labelYaw - yaw) < 1e-3) return;
+    this.labelYaw = yaw;
+    for (const tile of this.tiles) tile.label.rotation.set(0, yaw, 0);
   }
 
   /** 直式畫面時鏡頭轉 90°，標籤一起轉向玩家 */
   applyAzimuth() {
     const rot = this.azimuth;
-    for (const tile of this.tiles) {
-      tile.label.rotation.set(0, rot, 0);
-    }
+    this.labelYaw = null;
+    this.setLabelYaw(rot);
     const portrait = Math.abs(rot) > 0.1;
     if (this.stage) {
       this.stage.rotation.y = rot;
@@ -857,6 +927,20 @@ export class Board3D {
         return;
       }
       if (downAt && Math.hypot(cur.x - downAt.x, cur.y - downAt.y) > 6) dragged = true;
+      if (dragged && (this.view === "orbit" || this.view === "chase")) {
+        // 環繞 / 跟隨視角：拖曳旋轉鏡頭
+        this.director.release();
+        const dx = cur.x - prev.x, dy = cur.y - prev.y;
+        if (this.view === "orbit") {
+          this.orbitYaw -= dx * 0.008;
+          this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.25, 14, 80);
+        } else {
+          this.chaseYaw -= dx * 0.008;
+        }
+        this.tip.hidden = true;
+        this.dirty = true;
+        return;
+      }
       if (dragged) {
         this.director.release();
         // 拖曳平移（以地面為基準）
@@ -968,7 +1052,7 @@ export class Board3D {
     // 依需要重繪：棋子移動、光圈、鏡頭移動時全速；靜止時降低頻率（省電、低階裝置更順）
     const low = this.quality === "low";
     const pf = this.performer;
-    const busy = this.dirty || this.highlights.length > 0 || this.cameraMoving() || this.tweens.active || this.director.busy || this.followId !== null ||
+    const busy = this.dirty || this.highlights.length > 0 || this.cameraMoving() || this.tweens.active || this.director.busy || this.followId !== null || this.view === "chase" ||
       pf.sparkle.alive > 0 || pf.confetti.alive > 0 || pf.smoke.alive > 0 || this.env.steam.alive > 0 && !this.ambient ||
       [...this.tokens.values()].some((tk) => tk.moving || tk.scripted || tk.rig.action || now - tk.bounceT < 0.3 || Math.abs(Math.atan2(Math.sin(tk.targetYaw - tk.yaw), Math.cos(tk.targetYaw - tk.yaw))) > 0.01);
     const anyActive = [...this.tokens.values()].some((tk) => tk.active);
@@ -1019,7 +1103,8 @@ export class Board3D {
   }
 
   updateTokens(now, dt) {
-    const faceCam = this.azimuth;
+    const free = this.view === "orbit" || this.view === "chase";
+    const faceCam = free && this.camYaw !== undefined ? this.camYaw : this.azimuth;
     for (const tk of this.tokens.values()) {
       if (tk.bankrupt) continue;
       let y = 0;
@@ -1041,6 +1126,11 @@ export class Board3D {
         }
       } else if (!tk.scripted) {
         tk.targetYaw = faceCam;
+        // 跟隨視角：被跟隨的角色面向前進方向（看到角色背影與前方街道）
+        if (this.view === "chase" && tk.id === this.chaseId && tk.tile !== null && !tk.podium && !tk.rig.action) {
+          const f = this.forwardOf(tk.tile);
+          tk.targetYaw = Math.atan2(f.x, f.z);
+        }
       }
       // 角色動畫（待機 / 走路 / 特殊動作）
       tk.rig.update(dt, now, { moving: walking });
