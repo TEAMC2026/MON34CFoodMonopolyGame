@@ -88,3 +88,13 @@ def test_big_mode_button_present(client):
     assert 'id="btn-big"' in html
     main = (ROOT / "static" / "js" / "main.js").read_text(encoding="utf-8")
     assert "requestFullscreen" in main and "fitBig" in main
+
+
+def test_title_gate_and_menu_stage_present(client):
+    """V4.8：標題畫面、首頁 3D 背景、開場大片"""
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="title-gate"' in html and 'id="btn-enter"' in html and 'id="menu-stage"' in html
+    main = (ROOT / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert "syncMenuBackdrop" in main and "playGrandOpening" in main
+    perf = (ROOT / "static" / "js" / "scene3d" / "performer.js").read_text(encoding="utf-8")
+    assert "grandOpening" in perf and "dropToken" in perf and "shockwave" in perf

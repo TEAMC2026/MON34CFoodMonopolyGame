@@ -13,7 +13,7 @@ async def run(w, h, players, skip=True, max_steps=900, out="/home/claude/full", 
         pg.on("console", lambda m: errs.append(m.type+": "+m.text) if m.type=="error" else None)
         pg.on("pageerror", lambda e: errs.append("PAGEERROR "+str(e)))
         await pg.goto("http://127.0.0.1:5000/")
-        await pg.wait_for_selector(".player-setup")
+        await pg.wait_for_selector(".player-setup"); await pg.evaluate("(()=>{const g=document.getElementById('title-gate'); if(g && !g.hidden){document.getElementById('btn-enter').click(); return true} return false})()") and await pg.wait_for_timeout(900)
         await pg.click(f'#player-count button[data-count="{players}"]')
         await pg.click("#btn-start")
         await pg.wait_for_selector("#screen-game.active", timeout=60000)

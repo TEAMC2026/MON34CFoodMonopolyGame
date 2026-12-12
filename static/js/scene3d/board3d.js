@@ -590,7 +590,7 @@ export class Board3D {
       const tk = this.tokens.get(p.id);
       if (!tk) continue;
       tk.bankrupt = p.bankrupt;
-      tk.group.visible = !p.bankrupt;
+      tk.group.visible = !p.bankrupt && !tk.introHidden && !this.attract;
       if (tk.podium) continue;
       tk.active = state.phase !== "game_over" && p.id === state.current && !p.bankrupt;
       if (p.bankrupt) continue;
@@ -807,6 +807,20 @@ export class Board3D {
     def.off = tc.center;
     if (this.view === "orbit") this.orbitPose(def, cs);
     else if (isActorView(this.view)) this.chasePose(def, dt, snap, this.view === "front");
+    // V4.8 主選單背景：夜晚街景，鏡頭繞著府城緩慢盤旋
+    if (this.attract) {
+      if (this.ambient) this.attractT += dt * 0.06;
+      const a = this.attractT;
+      const R = this.portrait ? 13.5 : 10.8;
+      def.pos.set(Math.sin(a) * R, this.portrait ? 6.6 : 5.0, Math.cos(a) * R);
+      def.target.set(Math.sin(a + 1.2) * 0.6, this.portrait ? 0.2 : 0.5, Math.cos(a + 1.2) * 0.6);
+      // 寬螢幕時設定卡片在右側：把棋盤取景到畫面左半邊
+      const shift = this.attractShift || 0;
+      if (shift) def.target.add(new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(shift));
+      def.up.set(0, 1, 0);
+      def.fov = this.portrait ? 52 : 44;
+      def.off = 0;
+    }
     // 事件鏡頭以「預設鏡頭的方向」為基準取景
     this.defYaw = Math.atan2(def.pos.x - def.target.x, def.pos.z - def.target.z);
     if (snap) this.director.snap({ keepShot: true });
@@ -825,7 +839,7 @@ export class Board3D {
     this.camTarget = pose.target;
     this.camYaw = Math.atan2(pose.pos.x - pose.target.x, pose.pos.z - pose.target.z);
     // 跟隨 / 環繞視角：格子文字轉到最接近鏡頭的方向，維持可讀
-    if (this.view === "orbit" || isActorView(this.view)) this.setLabelYaw(Math.round(this.camYaw / (Math.PI / 2)) * (Math.PI / 2));
+    if (this.view === "orbit" || isActorView(this.view) || this.attract) this.setLabelYaw(Math.round(this.camYaw / (Math.PI / 2)) * (Math.PI / 2));
     else this.setLabelYaw(this.azimuth);
   }
 
@@ -1090,7 +1104,7 @@ export class Board3D {
     // 依需要重繪：棋子移動、光圈、鏡頭移動時全速；靜止時降低頻率（省電、低階裝置更順）
     const low = this.quality === "low";
     const pf = this.performer;
-    const busy = this.dirty || this.highlights.length > 0 || this.cameraMoving() || this.tweens.active || this.director.busy || this.followId !== null || isActorView(this.view) ||
+    const busy = this.dirty || this.attract || this.highlights.length > 0 || this.cameraMoving() || this.tweens.active || this.director.busy || this.followId !== null || isActorView(this.view) ||
       pf.sparkle.alive > 0 || pf.confetti.alive > 0 || pf.smoke.alive > 0 || this.env.steam.alive > 0 && !this.ambient ||
       [...this.tokens.values()].some((tk) => tk.moving || tk.scripted || tk.rig.action || now - tk.bounceT < 0.3 || Math.abs(Math.atan2(Math.sin(tk.targetYaw - tk.yaw), Math.cos(tk.targetYaw - tk.yaw))) > 0.01);
     const anyActive = [...this.tokens.values()].some((tk) => tk.active);
@@ -1271,6 +1285,40 @@ export class Board3D {
     this.inSequence = true;
     this.dirty = true;
     return Promise.resolve(this.performer.perform(ev, ctx)).catch((e) => console.warn("perform", e));
+  }
+
+  /**
+   * V4.8 主選單背景模式：把 3D 府城當成首頁背景（夜晚、燈籠點亮、鏡頭緩慢環繞、偶爾放煙火）。
+   * 只影響畫面，不影響遊戲狀態；離開時恢復原本的時段設定與棋子。
+   */
+  setAttract(on) {
+    on = !!on;
+    if (on === !!this.attract) return;
+    this.attract = on;
+    this.director.shot = null;
+    this.director.from = null;
+    this.followId = null;
+    if (on) {
+      this.attractPrevTime = this.env.mode;
+      this.env.setMode("dusk");
+      if (this.attractT === undefined) this.attractT = 0.55;
+      for (const tk of this.tokens.values()) tk.group.visible = false;
+      this.performer.attractFwT = 1.2;
+    } else {
+      this.env.setMode(this.attractPrevTime || "auto");
+      for (const tk of this.tokens.values()) tk.group.visible = !tk.bankrupt && !tk.introHidden;
+      this.camState = null;
+    }
+    this.dirty = true;
+  }
+
+  /** 主選單：一次放好幾發煙火（進入府城時） */
+  celebrate(n = 4) {
+    for (let i = 0; i < n; i++) setTimeout(() => this.performer.firework(null, false, true), i * 260);
+  }
+
+  playGrandOpening(state) {
+    return this.performer.grandOpening(state);
   }
 
   skipPerformances() {

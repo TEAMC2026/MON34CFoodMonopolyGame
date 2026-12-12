@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { Particles, particleTex, hexToRgb, nowSec } from "./fx.js";
 
 export const PHASES = ["morning", "noon", "afternoon", "night"];
-export const PHASE_LABEL = { auto: "自動", morning: "早晨", noon: "中午", afternoon: "下午", night: "晚上" };
+export const PHASE_LABEL = { auto: "自動", morning: "早晨", noon: "中午", afternoon: "下午", night: "晚上", dusk: "黃昏" }; // dusk 只用於首頁背景
 const STEAMY = new Set(["溫體牛肉湯", "擔仔麵", "豬心冬粉", "虱目魚鹹粥"]);
 const PHASE_SECONDS = 120;     // 自動模式每個時段 2 分鐘，一天 8 分鐘
 const BLEND_SECONDS = 14;
@@ -14,6 +14,8 @@ const PRESET = {
   morning: { skyTop: "#b7c7d4", skyHor: "#ece5d8", fog: "#e7e4dc", fogNear: 9, fogFar: 34, key: "#ffe0c0", keyI: 2.3, keyPos: [-10, 7, 7], hemiSky: "#e5ecf1", hemiGround: "#b3a491", hemiI: 0.9, rimI: 0.9, exposure: 0.95, lantern: 0.18, sign: 0.18, night: 0 },
   noon: { skyTop: "#9fb8cc", skyHor: "#e4ded2", fog: "#dcd8cc", fogNear: 18, fogFar: 46, key: "#fff0d8", keyI: 3.2, keyPos: [-6, 13, 7], hemiSky: "#dfe7ef", hemiGround: "#a89580", hemiI: 0.82, rimI: 1.15, exposure: 0.96, lantern: 0.12, sign: 0.15, night: 0 },
   afternoon: { skyTop: "#b2aaa4", skyHor: "#e6d4bc", fog: "#d9cfc0", fogNear: 15, fogFar: 42, key: "#ffcf9c", keyI: 2.5, keyPos: [-9, 8, 4], hemiSky: "#e3ddd5", hemiGround: "#a48c74", hemiI: 0.8, rimI: 1.0, exposure: 0.95, lantern: 0.3, sign: 0.25, night: 0.1 },
+  // V4.8 首頁背景：橘紅晚霞 + 深藍天空，燈籠與招牌點亮
+  dusk: { skyTop: "#27305a", skyHor: "#f0915c", fog: "#7a5a66", fogNear: 16, fogFar: 44, key: "#ffb27a", keyI: 1.9, keyPos: [-11, 4.5, 6], hemiSky: "#8e8fc0", hemiGround: "#5b4236", hemiI: 0.62, rimI: 1.1, exposure: 1.02, lantern: 1.35, sign: 0.9, night: 0.55 },
   night: { skyTop: "#18233a", skyHor: "#3b4660", fog: "#2b3346", fogNear: 14, fogFar: 40, key: "#a9bce6", keyI: 0.7, keyPos: [6, 12, -2], hemiSky: "#3a4763", hemiGround: "#2c2822", hemiI: 0.42, rimI: 0.45, exposure: 0.95, lantern: 1.5, sign: 0.95, night: 1 },
 };
 // 下雨時套用的修正
@@ -300,8 +302,20 @@ export class Environment {
   }
 
   // ---------------------------------------------------------------- 每格更新
+  /** V4.8：從指定時段的光線在 sec 秒內平順過渡到目前時段（開場「天亮出發」用） */
+  transitionFrom(mode, sec = 2.4) {
+    const src = PRESET[mode];
+    this.blend = src ? { src, dur: sec, t0: null } : null;
+  }
+
   update(dt, now) {
-    const { p, rainTarget } = this.computePreset(now);
+    let { p, rainTarget } = this.computePreset(now);
+    if (this.blend) {
+      if (this.blend.t0 === null) this.blend.t0 = now;
+      const k = Math.min(1, (now - this.blend.t0) / this.blend.dur);
+      p = lerpPreset(this.blend.src, p, k * k * (3 - 2 * k));
+      if (k >= 1) this.blend = null;
+    }
     this.rain += (rainTarget - this.rain) * (1 - Math.exp(-dt * (this.mode === "auto" ? 0.4 : 2)));
     if (Math.abs(rainTarget - this.rain) < 0.002) this.rain = rainTarget;
     this.apply(p, this.rain);

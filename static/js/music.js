@@ -239,6 +239,7 @@ function stop() {
 /** 使用者第一次點擊時呼叫（瀏覽器規定音訊須由使用者操作啟動） */
 export function unlockMusic() {
   if (enabled && !playing) start();
+  else if (enabled && ctx && ctx.state === "suspended" && !document.hidden) ctx.resume().catch(() => {});
 }
 
 /** 只設定偏好、不立即播放（等使用者第一次操作再開始） */
@@ -250,6 +251,14 @@ export function setMusicEnabled(on) {
 }
 
 export function musicEnabled() { return enabled; }
+
+/** 暫時降低背景音樂音量（開場、重要演出時），sec 秒後恢復；level 為 0～1 */
+export function duckMusic(level = 0.35, sec = 3) {
+  if (!ctx || !playing) return;
+  fadeTo(VOLUME * level, 0.4);
+  clearTimeout(duckMusic.t);
+  duckMusic.t = setTimeout(() => { if (playing) fadeTo(VOLUME, 1.2); }, sec * 1000);
+}
 export function musicPlaying() { return playing && !!ctx && ctx.state === "running"; }
 
 /** 測試用：目前狀態 */

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import * as P from "./props.js";
 import * as T from "./textures.js";
 import { rbox, mat, mesh, geo } from "./materials.js";
-import { timing, ease, Particles, particleTex, textSprite, iconSprite, disposeSprite, arcPoint, hexToRgb } from "./fx.js";
+import { timing, nowSec, ease, Particles, particleTex, textSprite, iconSprite, disposeSprite, arcPoint, hexToRgb } from "./fx.js";
 import { sfx } from "../sfx.js";
 
 const V3 = THREE.Vector3;
@@ -192,6 +192,14 @@ export class Performer {
   }
 
   update(dt, now) {
+    // V4.8 主選單背景：偶爾在夜空放煙火（不出聲）
+    if (this.b.attract && this.b.ambientOn()) {
+      this.attractFwT = (this.attractFwT ?? 1.5) - dt;
+      if (this.attractFwT <= 0) {
+        this.attractFwT = (this.b.quality === "low" ? 4.5 : 2.4) + Math.random() * 2;
+        this.firework(null, true, true);
+      }
+    }
     this.sparkle.update(dt);
     this.confetti.update(dt, this.b.env ? this.b.env.wind * 0.2 : 0);
     this.smoke.update(dt);
@@ -218,6 +226,7 @@ export class Performer {
   /** 「跳過動畫」：所有補間立即完成、暫時物件移除、角色動作停止 */
   skip() {
     this.skipping = true;
+    if (this.openingCleanup) this.openingCleanup();
     for (const w of this.waiters) { clearTimeout(w.timer); w.resolve(); }
     this.waiters.clear();
     this.tweens.finishAll();
@@ -316,8 +325,19 @@ export class Performer {
     }
   }
 
-  firework() {
-    const at = new V3((Math.random() - 0.5) * 7, 3.2 + Math.random() * 1.4, -2.5 - Math.random() * 1.5);
+  /**
+   * 煙火。at 省略時：一般放在棋盤後方；aroundCamera 時放在鏡頭看得到的夜空（主選單 / 開場用）。
+   */
+  firework(at = null, silent = false, aroundCamera = false) {
+    if (!at && aroundCamera) {
+      const cam = this.b.camera.position;
+      const t = this.b.camTarget || new V3(0, 0, 0);
+      const dir = new V3(t.x - cam.x, 0, t.z - cam.z).normalize();
+      const side = new V3(dir.z, 0, -dir.x);
+      at = new V3(t.x, 0, t.z).addScaledVector(dir, 3 + Math.random() * 4).addScaledVector(side, (Math.random() - 0.5) * 9);
+      at.y = 3.4 + Math.random() * 2.2;
+    }
+    at = at || new V3((Math.random() - 0.5) * 7, 3.2 + Math.random() * 1.4, -2.5 - Math.random() * 1.5);
     const col = hexToRgb(RED_FAMILY[Math.floor(Math.random() * 4)]);
     const n = this.b.quality === "low" ? 24 : 50;
     for (let i = 0; i < n; i++) {
@@ -325,7 +345,137 @@ export class Performer {
       const sp = 1.6 + Math.random() * 0.4;
       this.sparkle.emit({ x: at.x, y: at.y, z: at.z, vx: Math.sin(b) * Math.cos(a) * sp, vy: Math.cos(b) * sp, vz: Math.sin(b) * Math.sin(a) * sp, life: 1.1 + Math.random() * 0.4, size: 0.16, color: col });
     }
-    if (this.b.ambientOn()) sfx.pop();
+    if (this.b.ambientOn() && !silent) sfx.pop();
+  }
+
+  /** 落地衝擊波（金色光圈向外擴散） */
+  shockwave(at, color = 0xf2cf7a, size = 1) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.4, 48),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(at);
+    ring.position.y += 0.03;
+    ring.renderOrder = 5;
+    this.track(ring);
+    this.tweens.add({
+      dur: 0.75, easing: ease.out,
+      update: (e) => { ring.scale.setScalar(1 + e * 4.2 * size); ring.material.opacity = 0.85 * (1 - e); },
+      done: () => { this.untrack(ring); ring.geometry.dispose(); ring.material.dispose(); },
+    });
+  }
+
+  /**
+   * V4.8 新遊戲的開場大片（約 8 秒，可跳過）：
+   * 夜空俯瞰府城 → 盤旋俯衝到起點（煙火）→ 角色一個個從天而降（衝擊波、名牌）→ 一起歡呼 → 回到遊戲鏡頭。
+   */
+  async grandOpening(state) {
+    if (!this.b.ambient) return this.opening(state);
+    const b = this.b;
+    const players = state.players.filter((p) => !p.bankrupt);
+    const tks = players.map((p) => ({ p, tk: b.tokens.get(p.id) })).filter((x) => x.tk);
+    if (!tks.length) return this.opening(state);
+    // 角色先藏起來，等一下從天而降
+    // 開場從黃昏的府城開始（接續首頁），角色落地後天亮出發
+    const env = b.env;
+    const prevMode = env.mode;
+    env.setMode("dusk");
+    let restored = false;
+    const restoreLight = (smooth) => {
+      if (restored) return;
+      restored = true;
+      env.setMode(prevMode);
+      if (smooth) env.transitionFrom("dusk", 2.6); else env.blend = null;
+    };
+    const bases = new Map();
+    for (const { tk } of tks) { bases.set(tk.id, tk.pos.clone()); tk.introHidden = true; tk.group.visible = false; }
+    this.openingCleanup = () => {
+      for (const { tk } of tks) {
+        tk.introHidden = false;
+        tk.group.visible = !tk.bankrupt;
+        tk.scripted = false;
+        if (bases.has(tk.id)) tk.pos.copy(bases.get(tk.id));
+      }
+      restoreLight(false);
+      this.openingCleanup = null;
+    };
+    try {
+      const az = b.azimuth;
+      const start = bases.get(tks[0].tk.id).clone();
+      const startT = start.clone().add(new V3(0, 0.45, 0));
+      // 1) 夜空俯瞰 → 盤旋俯衝（3.6 秒）
+      const pos = new V3(), tgt = new V3();
+      const fly = (e) => {
+        const ang = az + 2.3 * (1 - e) + 0.05;
+        const r = 17 - 11.2 * e;
+        const h = 12.5 - 9.6 * Math.pow(e, 0.85);
+        const c = new V3(0, 0, 0).lerp(start, e * e);
+        pos.set(c.x + Math.sin(ang) * r, h, c.z + Math.cos(ang) * r);
+        tgt.copy(new V3(0, 0.2, 0)).lerp(startT, e * e);
+        return this.cam.look(pos, tgt, 52 - 12 * e);
+      };
+      this.cam.cutNow(fly(0), "opening");
+      b.dirty = true;
+      sfx.sign();
+      [0.35, 1.0, 1.6, 2.3, 2.9].forEach((t, i) => setTimeout(() => { if (!this.skipping) this.firework(null, i % 2 === 1, true); }, (t * 1000) / timing.scale));
+      await this.tweens.add({
+        dur: 3.6, easing: ease.inOut,
+        update: (e) => { this.cam.cutNow(fly(e), "opening"); },
+      }).promise;
+      if (this.skipping) return;
+      // 2) 角色從天而降：鏡頭拉近起點
+      this.cam.cut(this.cam.focus(startT.clone().add(new V3(0, 0.15, 0)), { dist: this.b.portrait ? 3.8 : 3.1, pitch: 20, fov: 42 }), { name: "intro", dur: 0.6, force: true });
+      await this.wait(450);
+      if (this.skipping) return;
+      const camYaw = Math.atan2(this.b.camera.position.x - start.x, this.b.camera.position.z - start.z);
+      for (let i = 0; i < tks.length; i++) {
+        if (this.skipping) return;
+        await this.dropToken(tks[i].tk, tks[i].p, bases.get(tks[i].tk.id), camYaw);
+        await this.wait(140);
+      }
+      if (this.skipping) return;
+      // 3) 天亮出發：光線由黃昏過渡到遊戲時段；一起歡呼、彩帶
+      restoreLight(true);
+      this.confettiAt(start.clone().add(new V3(0, 1.7, 0)), 80, 1.4);
+      sfx.fanfare();
+      for (const { tk } of tks) tk.rig.play("cheer");
+      this.firework(null, true, true);
+      await this.wait(1300);
+      if (this.skipping) return;
+      // 4) 回到遊戲鏡頭
+      this.cam.release({ dur: 0.9 });
+      await this.wait(900);
+    } finally {
+      if (this.openingCleanup) this.openingCleanup();
+    }
+  }
+
+  /** 一個角色從天而降：加速落下 → 落地壓縮彈跳、金色衝擊波、塵土、名牌 */
+  async dropToken(tk, p, base, faceYaw) {
+    const top = base.clone().add(new V3(0, 4.2, 0));
+    tk.scripted = true;
+    tk.introHidden = false;
+    tk.group.visible = true;
+    tk.pos.copy(top);
+    tk.yaw = tk.targetYaw = faceYaw;
+    sfx.card();
+    await this.tweens.add({
+      dur: 0.5, easing: ease.in,
+      update: (e) => { tk.pos.lerpVectors(top, base, e); },
+      done: () => { tk.pos.copy(base); tk.scripted = false; },
+    }).promise;
+    if (this.skipping) return;
+    tk.bounceT = nowSec();
+    this.shockwave(base, 0xf2cf7a, 1);
+    this.puff(base.clone().add(new V3(0, 0.05, 0)), 12);
+    this.burst(base.clone().add(new V3(0, 0.25, 0)), 14, GOLD, 0.9);
+    sfx.stamp();
+    tk.rig.play("wave", 0.9);
+    const ci = p.character_info || {};
+    const name = textSprite(`${p.id + 1}  ${p.name}`, { color: ci.color || "#7f4136", size: 0.36 });
+    this.popSprite(name, base.clone().add(new V3(0, 1.2, 0)), { dur: 1.8, rise: 0.25 });
+    await this.wait(330);
   }
 
   /** 銅錢沿短弧線飛行 */

@@ -2,8 +2,8 @@
 import { api, ApiError } from "./api.js";
 import { BoardView } from "./boardview.js";
 import { avatarNode, setPortrait } from "./avatars.js";
-import { setSoundEnabled } from "./sfx.js";
-import { initMusic, setMusicEnabled, unlockMusic, musicEnabled, musicInfo, _musicOutput } from "./music.js";
+import { setSoundEnabled, sfx } from "./sfx.js";
+import { initMusic, setMusicEnabled, unlockMusic, musicEnabled, musicInfo, _musicOutput, duckMusic } from "./music.js";
 import { Animator } from "./anim.js";
 import * as ui from "./ui.js";
 import { el, money, formatTime, storage } from "./util.js";
@@ -142,7 +142,7 @@ async function startGame() {
   try {
     storage.set(SETUP_KEY, JSON.stringify({ count: app.setup.count, timeLimit: app.setup.timeLimit, players: app.setup.players }));
     const res = await api.create(players, app.setup.timeLimit);
-    await enterGame(res.state);
+    await enterGame(res.state, { fresh: true });
   } catch (e) {
     err.textContent = e.message;
   } finally {
@@ -153,6 +153,74 @@ async function startGame() {
 function showScreen(id) {
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
   window.scrollTo(0, 0);
+  syncMenuBackdrop();
+}
+
+// ================================================================ V4.8 首頁：標題畫面與 3D 府城夜景背景
+/** 首頁時把 3D 場景移到全螢幕背景（夜晚、鏡頭環繞）；進入遊戲時放回棋盤區 */
+function syncMenuBackdrop() {
+  const b3 = app.board && app.board.board3d;
+  const el3 = $("board3d");
+  const stage = $("menu-stage");
+  const onMenu = $("screen-setup").classList.contains("active");
+  if (onMenu && b3) {
+    if (el3.parentElement !== stage) {
+      app.b3Home = { parent: el3.parentElement, next: el3.nextSibling };
+      stage.appendChild(el3);
+    }
+    el3.hidden = false;
+    document.body.classList.add("menu-3d");
+    b3.attractShift = window.innerWidth >= 1100 ? 2.6 : 0;
+    b3.setAttract(true);
+  } else {
+    if (app.b3Home && el3.parentElement === stage) app.b3Home.parent.insertBefore(el3, app.b3Home.next);
+    document.body.classList.remove("menu-3d");
+    if (b3) b3.setAttract(false);
+    if (app.board && b3) app.board.setMode(app.board.mode);
+  }
+}
+
+function initTitleGate() {
+  const gate = $("title-gate");
+  const enter = () => {
+    if (gate.hidden || gate.classList.contains("leaving")) return;
+    gate.classList.add("leaving");
+    document.body.classList.add("entered");
+    unlockMusic();
+    sfx.fanfare();
+    const b3 = app.board && app.board.board3d;
+    if (b3 && b3.attract && b3.ambientOn()) b3.celebrate(4);
+    setTimeout(() => {
+      gate.hidden = true;
+      const first = document.querySelector("#player-setup-list input");
+      if (first) first.focus({ preventScroll: true });
+    }, reducedMotion() ? 60 : 800);
+  };
+  $("btn-enter").addEventListener("click", enter);
+  $("btn-enter").focus({ preventScroll: true });
+}
+
+/** 開場大片的電影黑邊與片頭字卡 */
+function showCinema() {
+  const host = $("board3d");
+  const c = el("div", { class: "cine", "aria-hidden": "true" }, [
+    el("div", { class: "cine-bar cine-top" }),
+    el("div", { class: "cine-bar cine-bottom" }),
+    el("div", { class: "cine-title" }, [
+      el("span", { class: "ct-kicker" }, "臺南府城 · 美食冒險"),
+      el("span", { class: "ct-main" }, "府城美食 大富翁"),
+      el("span", { class: "ct-sub" }, "第 1 輪 · 美食之旅開始！"),
+    ]),
+  ]);
+  host.appendChild(c);
+  requestAnimationFrame(() => c.classList.add("on"));
+  return c;
+}
+
+function hideCinema(c) {
+  c.classList.remove("on");
+  c.classList.add("off");
+  setTimeout(() => c.remove(), 700);
 }
 
 function backToMenu() {
@@ -169,7 +237,7 @@ function backToMenu() {
 }
 
 // ================================================================ game
-async function enterGame(state) {
+async function enterGame(state, { fresh = false } = {}) {
   if (app.boardReady) await app.boardReady;
   app.state = state;
   app.view = null;
@@ -181,19 +249,26 @@ async function enterGame(state) {
   ui.closeCard();
   showScreen("screen-game");
   renderAll();
-  await playOpening();
+  await playOpening(fresh);
 }
 
-/** V4.0：開場運鏡（約 3 秒，可跳過；播放時遊戲按鈕鎖定） */
-async function playOpening() {
+/**
+ * 開場運鏡（可跳過；播放時遊戲按鈕鎖定）。
+ * V4.8：新遊戲播放約 8 秒的開場大片（夜空俯衝、煙火、角色從天而降）；繼續上一場時播放原本約 3 秒的開場。
+ */
+async function playOpening(fresh = false) {
   const b3 = app.board && app.board.mode === "3d" ? app.board.board3d : null;
   if (!b3 || !app.state || app.state.phase === "game_over" || app.anim.active) return;
+  const grand = fresh && b3.ambientOn();
   app.anim.begin();
-  setAnimLabel("開場動畫…", "跳過開場 ⏭");
+  setAnimLabel(grand ? "開場大片…" : "開場動畫…", "跳過開場 ⏭");
   renderControl();
+  const cine = grand ? showCinema() : null;
+  if (grand) duckMusic(0.35, 6);
   try {
-    await app.anim.race(b3.playOpening(app.state));
+    await app.anim.race(grand ? b3.playGrandOpening(app.state) : b3.playOpening(app.state));
   } finally {
+    if (cine) hideCinema(cine);
     b3.endSequence(app.state);
     app.anim.end();
     setAnimLabel();
@@ -412,7 +487,7 @@ async function restartGame() {
   if (!app.state || locked()) return;
   try {
     const res = await api.restart(app.state.id);
-    await enterGame(res.state);
+    await enterGame(res.state, { fresh: true });
     ui.toast("新的一場開始了！所有玩家資料已恢復初始狀態");
   } catch (e) {
     handleError(e);
@@ -893,7 +968,7 @@ async function init() {
   loadSetup();
   renderSetup();
   // 3D 場景建立需要一點時間：先顯示首頁，背景建立場景；開始遊戲前會等待完成
-  app.boardReady = initBoard();
+  app.boardReady = initBoard().then(() => syncMenuBackdrop());
 
   // V4.6 背景音樂：偏好記在瀏覽器；瀏覽器規定須在使用者第一次點擊後才能開始播放
   initMusic(loadViewPrefs().music);
@@ -926,6 +1001,7 @@ async function init() {
     if (!app.state || app.state.phase === "game_over" || await ui.confirmDialog("返回主選單將放棄目前的遊戲進度，確定嗎？", "返回主選單")) backToMenu();
   });
   initBigMode();
+  initTitleGate();
   $("btn-restart").addEventListener("click", restartGame);
   $("btn-to-menu").addEventListener("click", backToMenu);
   $("btn-view-board").addEventListener("click", () => ui.closeModal("modal-result"));
@@ -999,6 +1075,7 @@ function initBigMode() {
   document.addEventListener("fullscreenchange", onFs);
   document.addEventListener("webkitfullscreenchange", onFs);
   window.addEventListener("resize", fitBig);
+  window.addEventListener("resize", () => { const b3 = app.board && app.board.board3d; if (b3 && b3.attract) b3.attractShift = window.innerWidth >= 1100 ? 2.6 : 0; });
   if (window.ResizeObserver) new ResizeObserver(fitBig).observe($("control"));
 }
 

@@ -66,7 +66,7 @@ async def main(w, h):
         for attempt in range(5):
             # 隨機骰子可能在快速推進時就結束遊戲，此時重新開一場再試
             await pg.goto(BASE + "/")
-            await pg.wait_for_selector(".player-setup")
+            await pg.wait_for_selector(".player-setup"); await pg.evaluate("(()=>{const g=document.getElementById('title-gate'); if(g && !g.hidden){document.getElementById('btn-enter').click(); return true} return false})()") and await pg.wait_for_timeout(900)
             await pg.click("#btn-start")
             await pg.wait_for_selector("#screen-game.active", timeout=60000)
             gid = await pg.evaluate("window.__tfm.state.id")
@@ -76,6 +76,7 @@ async def main(w, h):
                 break
         await pg.reload()
         await pg.wait_for_selector("#btn-resume", state="visible", timeout=60000)
+        await pg.click("#btn-enter"); await pg.wait_for_timeout(900)  # V4.8 標題畫面
         await pg.click("#btn-resume")
         await pg.wait_for_selector("#screen-game.active", timeout=60000)
         steps = 0
@@ -129,6 +130,11 @@ async def main(w, h):
                           "podium": info, "result_modal": modal, "saw": sorted(saw), "errors": errs[:10]}, ensure_ascii=False))
         await pg.click("#btn-restart") if await pg.is_visible("#btn-restart") else await pg.click('#actions button[data-action="restart"]')
         await pg.wait_for_timeout(2000)
+        # V4.8：再玩一次會播放開場大片，等開場結束再檢查
+        for _ in range(80):
+            if not await pg.is_visible("#anim-bar"): break
+            await pg.wait_for_timeout(500)
+        await pg.wait_for_timeout(800)
         print("after restart:", await pg.evaluate("window.__tfm.state.phase"), await pg.evaluate("window.__tfm.podiumInfo()"),
               await pg.evaluate("window.__tfm.tokenTiles()"))
         await b.close()

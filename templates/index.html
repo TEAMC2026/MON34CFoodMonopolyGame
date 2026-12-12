@@ -17,8 +17,29 @@
   </script>
 </head>
 <body>
+  <!-- V4.8：首頁背景的 3D 府城夜景（3D 場景在首頁時移到這裡） -->
+  <div id="menu-stage" class="menu-stage" aria-hidden="true"></div>
+
+  <!-- V4.8：標題畫面（第一次點擊同時開啟音樂與音效） -->
+  <div id="title-gate" class="title-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate-glow" aria-hidden="true"></div>
+    <div class="gate-lanterns" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="gate-inner">
+      <p class="gate-kicker">臺南府城 · 美食冒險</p>
+      <h2 class="gate-title" id="gate-title"><span class="gt-line">府城美食</span><span class="gt-line gt-big">大富翁</span></h2>
+      <p class="gate-tag">擲骰走遍府城老街，吃遍百年名店，成為府城美食王！</p>
+      <button type="button" class="btn btn-primary btn-lg gate-btn" id="btn-enter">▶ 進入府城</button>
+      <p class="gate-hint">建議開啟聲音 · 按 Enter 也可以進入</p>
+    </div>
+  </div>
+
   <!-- ===================== 首頁 / 玩家設定 ===================== -->
   <section id="screen-setup" class="screen active" aria-labelledby="setup-title">
+    <header class="menu-hero" aria-hidden="true">
+      <p class="hero-kicker">臺南府城 · 美食冒險</p>
+      <div class="hero-title">府城美食 大富翁</div>
+      <p class="hero-tag">夜幕低垂，府城的燈籠亮了——選好角色，出發吧！</p>
+    </header>
     <div class="setup-card">
       <p class="setup-kicker">臺南府城 · 美食冒險</p>
       <h1 id="setup-title">府城美食 大富翁</h1>

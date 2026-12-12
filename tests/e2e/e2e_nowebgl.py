@@ -7,7 +7,7 @@ async def m():
         errs=[]
         pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto("http://127.0.0.1:5000/")
-        await pg.wait_for_selector(".player-setup")
+        await pg.wait_for_selector(".player-setup"); await pg.evaluate("(()=>{const g=document.getElementById('title-gate'); if(g && !g.hidden){document.getElementById('btn-enter').click(); return true} return false})()") and await pg.wait_for_timeout(900)
         imgs = await pg.eval_on_selector_all(".char-option img", "e=>e.length")
         emojis = await pg.eval_on_selector_all(".char-option .emoji", "e=>e.length")
         await pg.click("#btn-start"); await pg.wait_for_selector("#screen-game.active")
