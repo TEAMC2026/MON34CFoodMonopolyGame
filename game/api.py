@@ -41,6 +41,8 @@ def meta():
         "task_titles": {c["id"]: c["title"] for c in TASK_CARDS},
         "rules": {
             "start_cash": engine.START_CASH,
+            "seat_bonus": engine.SEAT_BONUS,
+            "seat_bonus_by_count": {str(k): v for k, v in engine.SEAT_BONUS_BY_COUNT.items()},
             "pass_start_bonus": engine.PASS_START_BONUS,
             "laps_to_finish": engine.LAPS_TO_FINISH,
             "default_time_limit_minutes": engine.DEFAULT_TIME_LIMIT // 60,

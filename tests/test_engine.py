@@ -4,7 +4,7 @@ import random
 import pytest
 
 from game.board_data import BOARD
-from game.engine import Game, GameError, StaleStateError, START_CASH, PASS_START_BONUS
+from game.engine import Game, GameError, StaleStateError, START_CASH, PASS_START_BONUS, SEAT_BONUS, start_cash_for
 
 
 class FakeClock:
@@ -43,8 +43,10 @@ def roll_to(g, steps):
 def test_initial_state():
     g = make(4)
     assert len(g.players) == 4
+    # V4.9 後手補償：每個順位多 $150
+    assert [p["cash"] for p in g.players] == [2000, 2150, 2300, 2450]
     for p in g.players:
-        assert p["cash"] == START_CASH == 2000
+        assert p["cash"] == start_cash_for(p["id"]) == START_CASH + SEAT_BONUS * p["id"]
         assert p["position"] == 0 and p["laps"] == 0 and p["properties"] == []
     assert g.phase == "await_roll" and g.current == 0
 
@@ -113,7 +115,7 @@ def test_buy_store_and_skip():
     roll_to(g, 1)  # 文章牛肉湯
     act(g, "skip_buy")
     assert idx("文章牛肉湯") not in g.owners
-    assert g.players[1]["cash"] == START_CASH
+    assert g.players[1]["cash"] == start_cash_for(1)
 
 
 def test_cannot_buy_when_cash_short():
@@ -131,7 +133,7 @@ def test_toll_paid_to_owner_and_chain_toll():
     g.players[1]["properties"] = [t]
     roll_to(g, 3)
     assert g.players[0]["cash"] == START_CASH - 150
-    assert g.players[1]["cash"] == START_CASH + 150
+    assert g.players[1]["cash"] == start_cash_for(1) + 150
     # 店主擁有 2 間店後使用連鎖過路費
     t2 = idx("文章牛肉湯")
     g.owners[t2] = 1
@@ -345,7 +347,7 @@ def test_liquidation_then_pay():
     assert g.phase == "liquidate"
     act(g, "sell", tile=mine)  # +450
     assert g.players[0]["cash"] == 100 + 450 - 250
-    assert g.players[1]["cash"] == START_CASH + 250
+    assert g.players[1]["cash"] == start_cash_for(1) + 250
     assert mine not in g.owners and g.phase == "turn_end"
 
 
@@ -357,7 +359,7 @@ def test_bankruptcy_without_stores_ends_two_player_game():
     g.players[0]["cash"] = 100
     roll_to(g, 1)
     assert g.players[0]["bankrupt"]
-    assert g.players[1]["cash"] == START_CASH + 100  # 剩餘現金交給債主
+    assert g.players[1]["cash"] == start_cash_for(1) + 100  # 剩餘現金交給債主
     act(g, "confirm")
     assert g.phase == "game_over"
     assert g.results["winners"] == [1]
@@ -399,9 +401,59 @@ def test_third_lap_ends_after_turn():
     assert g.phase == "answer_question"  # 先完成本回合
     act(g, "answer", choice=0)
     act(g, "confirm")
+    # V4.9：這一輪還沒打完，第 3 位玩家仍要完成回合，擲骰次數才相同
+    assert g.phase == "await_roll" and g.current == 2 and g.results is None
+    roll_to(g, 6); act(g, "confirm")
     assert g.phase == "game_over" and g.end_reason == "laps"
     with pytest.raises(GameError):
         act(g, "confirm")
+
+
+def test_third_lap_by_last_seat_ends_immediately():
+    g = make(3)
+    g.players[2]["laps"] = 2
+    g.players[2]["position"] = 22
+    roll_to(g, 3); act(g, "skip_buy"); act(g, "confirm")
+    roll_to(g, 6); act(g, "confirm")
+    g.task_deck = [4]
+    roll_to(g, 4)  # 最後順位完成第 3 圈
+    act(g, "answer", choice=0)
+    act(g, "confirm")
+    assert g.phase == "game_over" and g.end_reason == "laps"
+
+
+def test_third_lap_round_completion_skips_bankrupt_last_seat():
+    g = make(3)
+    g.players[2]["bankrupt"] = True
+    g.players[0]["laps"] = 2
+    g.players[0]["position"] = 22
+    g.task_deck = [4]
+    roll_to(g, 4)  # 第 1 位完成第 3 圈
+    act(g, "answer", choice=0); act(g, "confirm")
+    assert g.phase == "await_roll" and g.current == 1
+    roll_to(g, 6); act(g, "confirm")  # 第 2 位打完（第 3 位已破產）即結算
+    assert g.phase == "game_over" and g.end_reason == "laps"
+
+
+def test_every_player_gets_same_number_of_turns_when_laps_end():
+    """完成第 3 圈結算時，所有未破產玩家擲骰（含暫停）次數相同"""
+    for seed in range(40):
+        rr = random.Random(seed)
+        g = Game([{"name": f"P{i}", "character": c} for i, c in enumerate(["rabbit", "squirrel", "bear", "fox"])], seed=seed)
+        turns = [0, 0, 0, 0]
+        while g.phase != "game_over":
+            if g.phase in ("await_roll", "skip_notice"):
+                turns[g.current] += 1
+            a = "buy" if "buy" in g.available_actions() else g.available_actions()[0]
+            d = {}
+            if a == "answer":
+                d = {"choice": rr.randrange(3)}
+            elif a in ("choose_boost", "sell"):
+                d = {"tile": g.player["properties"][0]}
+            g.act(a, g.current, g.version, d)
+        if g.end_reason == "laps":
+            alive = [turns[p["id"]] for p in g.players if not p["bankrupt"]]
+            assert max(alive) == min(alive), (seed, turns)
 
 
 def test_time_up_waits_for_last_seat():
@@ -469,6 +521,7 @@ def test_tie_broken_by_tasks():
 
 def test_full_tie_shares_title():
     g = make(2)
+    g.players[1]["cash"] = g.players[0]["cash"]  # V4.9 起各順位起始資金不同，先調成完全平手
     g._settle("time")
     assert g.results["winners"] == [0, 1]
 
@@ -493,7 +546,7 @@ def test_restart_resets_everything():
     assert g.phase == "await_roll" and g.current == 0 and g.round == 1
     assert not g.owners and not g.boosts and g.results is None
     for p in g.players:
-        assert p["cash"] == START_CASH and p["position"] == 0 and p["properties"] == []
+        assert p["cash"] == start_cash_for(p["id"], 3) and p["position"] == 0 and p["properties"] == []
         assert p["tasks_completed"] == 0 and not p["bankrupt"]
     assert [p["character"] for p in g.players] == ["rabbit", "squirrel", "bear"]
 
@@ -540,3 +593,10 @@ def test_random_games_keep_invariants(seed):
         p = g.players[row["player"]]
         if not p["bankrupt"]:
             assert row["total"] == p["cash"] + sum(BOARD[t]["price"] for t in p["properties"])
+
+
+def test_seat_bonus_by_player_count():
+    """V4.9 後手補償依人數：2、4 人 +$150、3 人 +$100"""
+    assert [p["cash"] for p in make(2).players] == [2000, 2150]
+    assert [p["cash"] for p in make(3).players] == [2000, 2100, 2200]
+    assert [p["cash"] for p in make(4).players] == [2000, 2150, 2300, 2450]

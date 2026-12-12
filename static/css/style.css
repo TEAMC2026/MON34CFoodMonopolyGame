@@ -881,3 +881,7 @@ body:not(.entered) #screen-setup { opacity: 0; pointer-events: none; }
   body.menu-3d .hero-title { font-size: clamp(3rem, 4.6vw, 5rem); }
   body.menu-3d .setup-card { width: 100%; max-height: calc(100dvh - 3rem); overflow-y: auto; }
 }
+
+/* V4.9 後手補償：設定畫面顯示各順位起始資金 */
+.player-setup-head { flex-wrap: wrap; }
+.seat-cash { font-size: .8rem; color: #6f5a4a; background: rgba(201,154,59,.16); border: 1px solid rgba(201,154,59,.45); border-radius: 999px; padding: .1rem .55rem; white-space: nowrap; }

@@ -64,6 +64,17 @@ function loadSetup() {
   } catch (e) { /* ignore */ }
 }
 
+/** V4.9 後手補償：顯示各順位的起始資金 */
+function seatCashNote(i) {
+  const r = (app.meta && app.meta.rules) || {};
+  const n = app.setup ? app.setup.count : 4;
+  const base = r.start_cash ?? 2000;
+  const bonus = (r.seat_bonus_by_count && r.seat_bonus_by_count[String(n)]) ?? r.seat_bonus ?? 0;
+  const cash = base + bonus * i;
+  return el("span", { class: "seat-cash", title: i ? `後手補償：比第 1 順位多 $${(bonus * i).toLocaleString()}` : "第 1 順位先擲骰" },
+    i ? `起始 $${cash.toLocaleString()}（+$${(bonus * i).toLocaleString()}）` : `起始 $${cash.toLocaleString()}`);
+}
+
 function renderSetup() {
   document.querySelectorAll("#player-count button").forEach((b) => {
     const on = Number(b.dataset.count) === app.setup.count;
@@ -97,7 +108,7 @@ function renderSetup() {
     }
     const dups = dupSeats(i);
     list.appendChild(el("div", { class: "player-setup" + (dups.length ? " conflict" : "") }, [
-      el("div", { class: "player-setup-head" }, [el("span", { class: "seat" }, `第 ${i + 1} 順位`), input]),
+      el("div", { class: "player-setup-head" }, [el("span", { class: "seat" }, `第 ${i + 1} 順位`), input, seatCashNote(i)]),
       options,
       dups.length ? el("p", { class: "char-conflict", role: "alert" }, `⚠ 與第 ${dups.join("、")} 位玩家的角色重複，請換一個角色`) : null,
     ].filter(Boolean)));
@@ -782,7 +793,7 @@ function updateClock() {
     warn.textContent = "⏰ 遊戲時間到！本輪由最後一個順位的玩家完成回合後進入結算。";
   } else if (s.phase !== "game_over" && s.lap_finisher !== null) {
     warn.hidden = false;
-    warn.textContent = `🏁 ${s.players[s.lap_finisher].name} 已完成第 3 圈，本回合結束後進入結算。`;
+    warn.textContent = `🏁 ${s.players[s.lap_finisher].name} 已完成第 3 圈，這一輪所有玩家完成回合後進入結算。`;
   } else {
     warn.hidden = true;
   }

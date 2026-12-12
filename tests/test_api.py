@@ -33,6 +33,7 @@ def test_meta(client):
     data = client.get("/api/meta").get_json()
     assert data["ok"] and len(data["board"]) == 24
     assert data["rules"]["start_cash"] == 2000
+    assert data["rules"]["seat_bonus"] == 150
     assert len(data["characters"]) >= 4
     assert len(data["event_cards"]) == 10
 
@@ -120,7 +121,7 @@ def test_play_full_game_via_api(client):
     s = res.get_json()["state"]
     assert s["phase"] == "await_roll" and s["results"] is None
     assert [p["name"] for p in s["players"]] == ["小明", "小華"]
-    assert all(p["cash"] == 2000 and p["position"] == 0 and not p["properties"] for p in s["players"])
+    assert all(p["cash"] == 2000 + 150 * p["id"] and p["position"] == 0 and not p["properties"] for p in s["players"])
 
 
 def test_five_minute_time_limit(client):

@@ -13,6 +13,11 @@ from .cards import EVENT_CARDS, EVENT_KIND_LABEL, TASK_CARDS
 from .characters import CHARACTER_IDS, get_character
 
 START_CASH = 2000
+# V4.9 後手補償：越晚擲骰的順位起始資金越多，抵銷先手先搶店的優勢。
+# 每個順位增加的金額依人數調整（以 2,000 局模擬校正，使各順位勝率接近相同）：
+# 2 人、4 人局每位 +$150；3 人局每位 +$100
+SEAT_BONUS_BY_COUNT = {2: 150, 3: 100, 4: 150}
+SEAT_BONUS = 150  # 預設值（相容舊程式）
 PASS_START_BONUS = 500
 LAPS_TO_FINISH = 3
 DEFAULT_TIME_LIMIT = 30 * 60
@@ -20,6 +25,15 @@ MIN_PLAYERS, MAX_PLAYERS = 2, 4
 LOG_LIMIT = 80
 
 TASK_BY_ID = {c["id"]: c for c in TASK_CARDS}
+
+
+def seat_bonus(n_players):
+    return SEAT_BONUS_BY_COUNT.get(n_players, SEAT_BONUS)
+
+
+def start_cash_for(seat, n_players=4):
+    """n_players 人局中，第 seat 位（從 0 起算）的起始資金"""
+    return START_CASH + seat_bonus(n_players) * seat
 EVENT_BY_ID = {c["id"]: c for c in EVENT_CARDS}
 
 PHASE_LABELS = {
@@ -80,7 +94,7 @@ class Game:
                 "id": i,
                 "name": cfg["name"],
                 "character": cfg["character"],
-                "cash": START_CASH,
+                "cash": start_cash_for(i, len(self.player_config)),
                 "position": 0,
                 "laps": 0,
                 "properties": [],
@@ -205,13 +219,12 @@ class Game:
     def _end_turn(self):
         if len(self._active_players()) <= 1:
             return self._settle("only_one_left")
-        if self.lap_finisher is not None:
-            return self._settle("laps")
-        if self.time_up():
-            # 時間到：由最後一個順位的玩家完成回合後結算
+        if self.lap_finisher is not None or self.time_up():
+            # V4.9：有人完成第 3 圈或時間到，都等這一輪最後一個順位的玩家完成回合才結算，
+            # 讓每位玩家擲骰的次數相同（原本完成第 3 圈會立即在該回合後結算，後面順位少一回合）
             later = [q for q in self.players[self.current + 1:] if not q["bankrupt"]]
             if not later:
-                return self._settle("time")
+                return self._settle("laps" if self.lap_finisher is not None else "time")
         n = len(self.players)
         idx = self.current
         for step in range(1, n + 1):
@@ -242,7 +255,7 @@ class Game:
                 self._log(f"{p['name']} 經過起點，領取旅行基金 ${PASS_START_BONUS}（完成第 {p['laps']} 圈）")
                 if p["laps"] >= LAPS_TO_FINISH and self.lap_finisher is None:
                     self.lap_finisher = p["id"]
-                    self._log(f"🏁 {p['name']} 完成第 {LAPS_TO_FINISH} 圈！本回合結束後進入結算")
+                    self._log(f"🏁 {p['name']} 完成第 {LAPS_TO_FINISH} 圈！這一輪所有玩家完成回合後進入結算")
         if path:
             self._emit("move", player=p["id"], path=path)
         self._resolve_tile()
