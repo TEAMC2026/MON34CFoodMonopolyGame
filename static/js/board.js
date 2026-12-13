@@ -3,7 +3,7 @@
 // 不需要 WebGL：無法使用 3D 時也是完整的備援畫面；3D 模式時保留為螢幕閱讀器用的文字結構。
 import { el, money } from "./util.js";
 import { avatarNode } from "./avatars.js";
-import { drawTile, drawBuilding, drawCenter } from "./flatart.js";
+import { drawTile, drawBuilding, drawCenter, brickPaveDataURL } from "./flatart.js";
 
 export const TYPE_INFO = {
   start: { icon: "🚉", label: "起點" },
@@ -41,6 +41,9 @@ export class Board {
   build() {
     this.root.innerHTML = "";
     this.root.classList.add("flat");
+    // V5.1 外圈街道改為紅磚人行道（與 3D 相同）
+    const bp = brickPaveDataURL();
+    if (bp) { this.root.style.backgroundImage = `url(${bp})`; this.root.style.backgroundSize = "150px 150px"; }
     this.center = el("div", { class: "board-center", "aria-hidden": "true" }, [
       el("canvas", { class: "center-art" }),
       el("div", { class: "center-title sr-only" }, "府城美食探索圖"),

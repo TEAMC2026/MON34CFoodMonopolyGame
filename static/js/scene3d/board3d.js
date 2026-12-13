@@ -175,8 +175,8 @@ export class Board3D {
     paver.rotation.x = -Math.PI / 2;
     this.groundMats = [paver.material];
     this.scene.add(paver);
-    // 街道石板路（棋盤周圍）
-    const stone = mesh(new THREE.PlaneGeometry(13.2, 9.4), mat("#d9d0c2", { map: T.stoneTexture(), roughness: 0.9 }), { cast: false });
+    // 街道（棋盤周圍）：V5.1 改為府城常見的紅磚人行道
+    const stone = mesh(new THREE.PlaneGeometry(13.2, 9.4), mat("#ffffff", { map: T.brickPaveTexture(), roughness: 0.92 }), { cast: false });
     stone.rotation.x = -Math.PI / 2;
     this.groundMats.push(stone.material);
     stone.position.y = 0.004;
@@ -201,6 +201,13 @@ export class Board3D {
     const top = mesh(rbox(BOARD_HX * 2 - 0.24, 0.05, BOARD_HZ * 2 - 0.24, 0.02), mat("#ffffff", { map: terr, roughness: 0.6 }));
     top.position.y = BASE_TOP - 0.02;
     this.scene.add(top);
+    // V5.1 府城美食古地圖（棋盤內圈）：古紙、台江內海、運河、城牆、地標與小吃插畫，外框為花磚
+    const mapPlane = mesh(new THREE.PlaneGeometry(7.06, 3.06),
+      new THREE.MeshStandardMaterial({ map: T.foodMapTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 }), { cast: false });
+    mapPlane.rotation.x = -Math.PI / 2;
+    mapPlane.position.y = BASE_TOP + 0.007;
+    mapPlane.name = "foodMap";
+    this.scene.add(mapPlane);
     // 銅條收邊
     const brass = mat("#b8934f", { roughness: 0.4, metalness: 0.6 });
     for (const [w, d, x, z] of [[BOARD_HX * 2 - 0.2, 0.025, 0, -BOARD_HZ + 0.12], [BOARD_HX * 2 - 0.2, 0.025, 0, BOARD_HZ - 0.12], [0.025, BOARD_HZ * 2 - 0.2, -BOARD_HX + 0.12, 0], [0.025, BOARD_HZ * 2 - 0.2, BOARD_HX - 0.12, 0]]) {
@@ -433,6 +440,19 @@ export class Board3D {
       lamp.scale.setScalar(1.6);
       d.add(lamp);
     }
+    // V5.1 府城街景：兩側外街的燈籠串、路邊停放的機車
+    for (const sx of [-1, 1]) {
+      d.add(P.makeLanternString(new THREE.Vector3(sx * 6.45, 1.95, -3.9), new THREE.Vector3(sx * 6.45, 1.95, -0.3), 6, 0.2));
+      d.add(P.makeLanternString(new THREE.Vector3(sx * 6.45, 1.95, 0.4), new THREE.Vector3(sx * 6.45, 1.95, 3.9), 6, 0.2));
+    }
+    const scooterSpots = [[-6.5, -3.5, 0], [-6.5, 1.35, 0], [6.35, -0.7, Math.PI], [6.35, 3.0, Math.PI], [-3.0, -4.05, Math.PI / 2], [1.0, -4.05, -Math.PI / 2], [3.05, -4.05, Math.PI / 2]];
+    scooterSpots.forEach(([x, z, ry], i) => {
+      const sc = P.makeScooter(i + 1);
+      sc.position.set(x, 0, z);
+      sc.rotation.y += ry;
+      sc.scale.setScalar(1.15);
+      d.add(sc);
+    });
     // 近側：只放低矮的盆栽、攤販桌椅
     for (let i = 0; i < 9; i++) {
       const p = P.makePottedPlant(i + 3, 1.1);
@@ -456,7 +476,7 @@ export class Board3D {
   bake() {
     const roots = this.scene.children.filter((c) => c !== this.detail && !c.isLight && !c.userData.dynamic);
     bakeStatic(roots, this.scene);
-    const keepNames = new Set(["plant", "stall"]);
+    const keepNames = new Set(["plant", "stall", "scooter"]); // V5.1 機車在低畫質也顯示
     this.detailKeep = new THREE.Group();
     this.detailKeep.name = "detailKeepBaked";
     this.detailExtra = new THREE.Group();
@@ -742,8 +762,8 @@ export class Board3D {
         let ok = true;
         for (const p of pts) {
           const v = p.clone().project(cam);
-          // 上方保留左上角工具列的空間
-          if (Math.abs(v.x) > 0.97 || v.y - center > 0.84 || v.y - center < -0.95) { ok = false; break; }
+          // 上方保留左上角工具列的空間（V5.0：加大，起點在左上角時棋子與名牌不再被工具列擋住）
+          if (Math.abs(v.x) > 0.97 || v.y - center > (v.x < -0.35 ? 0.74 : 0.84) || v.y - center < -0.95) { ok = false; break; }
         }
         if (ok) hi = mid; else lo = mid;
       }

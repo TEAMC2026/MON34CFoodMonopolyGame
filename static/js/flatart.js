@@ -396,15 +396,19 @@ function deed(g, x, y, w, h, rot) {
  */
 export function drawCenter(c, w, h, dice) {
   const g = prepCanvas(c, w, h);
-  // 水磨石地面
-  const tz = img(T.terrazzoTexture());
-  if (tz) {
+  const portrait = h > w * 1.1;
+  // V5.1 府城美食古地圖（與 3D 棋盤中央相同的圖；直式時轉 90°）
+  const map = img(T.foodMapTexture());
+  if (map) {
+    if (portrait) { g.save(); g.translate(w, 0); g.rotate(Math.PI / 2); g.drawImage(map, 0, 0, h, w); g.restore(); }
+    else g.drawImage(map, 0, 0, w, h);
+  } else if (img(T.terrazzoTexture())) {
+    const tz = img(T.terrazzoTexture());
     const pat = g.createPattern(tz, "repeat");
     g.save(); g.scale(0.5, 0.5); g.fillStyle = pat; g.fillRect(0, 0, w * 2, h * 2); g.restore();
   } else {
     g.fillStyle = "#efe6d6"; g.fillRect(0, 0, w, h);
   }
-  const portrait = h > w * 1.1;
   const U = Math.min(w / (portrait ? 5 : 7), h / (portrait ? 7 : 3.9));
   // 桌子
   const tw = portrait ? Math.min(w * 0.86, U * 4.2) : Math.min(w * 0.6, U * 4.2);
@@ -463,4 +467,9 @@ export function drawCenter(c, w, h, dice) {
   // 地面標題
   const lw = Math.min(w * 0.7, U * 4.6), lh = lw * 0.14;
   sign(g, "府城美食探索圖", (w - lw) / 2, Math.min(h - lh - 6, ty + th + U * (portrait ? 0.35 : 0.4)), lw, lh, { bg: "#efe6d6", fg: "#7f4136", border: "#c9a24b" });
+}
+
+/** V5.1 紅磚人行道圖（2D 棋盤外圈的街道背景） */
+export function brickPaveDataURL() {
+  try { return T.brickPaveTexture().image.toDataURL("image/png"); } catch (e) { return null; }
 }

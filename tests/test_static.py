@@ -98,3 +98,31 @@ def test_title_gate_and_menu_stage_present(client):
     assert "syncMenuBackdrop" in main and "playGrandOpening" in main
     perf = (ROOT / "static" / "js" / "scene3d" / "performer.js").read_text(encoding="utf-8")
     assert "grandOpening" in perf and "dropToken" in perf and "shockwave" in perf
+
+
+def test_v5_ui_optimizations_present():
+    """V5.0 介面優化：精簡玩家卡片、空白鍵快速鍵、一個畫面的版面、購買面板開啟時不重複按鈕"""
+    ui = (ROOT / "static" / "js" / "ui.js").read_text(encoding="utf-8")
+    assert "pcard-chips" in ui and "dock-open" in ui
+    main = (ROOT / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert "KEY_ACTIONS" in main and "--fit-h" in main
+    css = (ROOT / "static" / "css" / "style.css").read_text(encoding="utf-8")
+    assert "var(--fit-h" in css and "body.dock-open #actions" in css
+
+
+def test_v51_tainan_food_style_assets():
+    """V5.1 府城美食風格：店家美食插畫、府城美食古地圖、花磚、紅磚人行道、機車與燈籠串"""
+    tex = (ROOT / "static" / "js" / "scene3d" / "textures.js").read_text(encoding="utf-8")
+    for name in ("export function drawFood", "export function foodMapTexture", "export function drawMajolica", "export function brickPaveTexture"):
+        assert name in tex
+    # 10 間店家的招牌美食都有對應插畫
+    from game.board_data import BOARD
+    foods = [t["food"] for t in BOARD if t["type"] == "store"]
+    keys = ["牛肉湯", "擔仔麵", "蝦捲", "碗粿", "鹹粥", "豆花", "水果冰", "煎餅", "冬瓜茶", "豬心"]
+    assert all(any(k in f for k in keys) for f in foods), foods
+    for k in keys:
+        assert f'f.includes("{k}")' in tex
+    b3 = (ROOT / "static" / "js" / "scene3d" / "board3d.js").read_text(encoding="utf-8")
+    assert "foodMapTexture" in b3 and "brickPaveTexture" in b3 and "makeScooter" in b3
+    flat = (ROOT / "static" / "js" / "flatart.js").read_text(encoding="utf-8")
+    assert "foodMapTexture" in flat

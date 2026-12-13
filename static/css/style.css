@@ -885,3 +885,60 @@ body:not(.entered) #screen-setup { opacity: 0; pointer-events: none; }
 /* V4.9 後手補償：設定畫面顯示各順位起始資金 */
 .player-setup-head { flex-wrap: wrap; }
 .seat-cash { font-size: .8rem; color: #6f5a4a; background: rgba(201,154,59,.16); border: 1px solid rgba(201,154,59,.45); border-radius: 999px; padding: .1rem .55rem; white-space: nowrap; }
+
+/* =====================================================================
+   V5.0：介面優化
+   ===================================================================== */
+/* ---- 精簡玩家卡片 ---- */
+.pcard-main { display: flex; align-items: baseline; gap: .45rem; margin-top: .3rem; flex-wrap: wrap; }
+.pcard-k { font-size: .75rem; color: var(--ink-soft); }
+.pcard-main .pcard-cash { font-size: 1.3rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.pcard-total { margin-left: auto; font-size: .8rem; color: var(--ink-soft); white-space: nowrap; }
+.pcard-total b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.pcard-chips { list-style: none; margin: .3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem; }
+.pcard-chips li {
+  font-size: .72rem; line-height: 1.5; padding: 0 .4rem; border-radius: 999px; white-space: nowrap;
+  background: var(--paper-2); border: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+.pcard.turn .pcard-chips li { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+.screen.big .pcard-chips { display: none; }
+/* ---- 鍵盤快速鍵提示 ---- */
+.key-hint {
+  margin-left: .45rem; font: 600 .66rem/1 system-ui, sans-serif; padding: .18rem .35rem; border-radius: 5px;
+  background: rgba(255,255,255,.22); border: 1px solid rgba(255,255,255,.45); vertical-align: middle;
+}
+@media (hover: none), (max-width: 860px) { .key-hint { display: none; } }
+/* ---- 購買面板開著時，下方不重複顯示購買 / 跳過按鈕 ---- */
+body.dock-open #actions [data-action="buy"], body.dock-open #actions [data-action="skip_buy"] { display: none; }
+/* ---- 桌機：棋盤與操作面板一個畫面放得下，操作面板排成一列，右側欄獨立捲動 ---- */
+@media (min-width: 861px) {
+  .board3d { height: clamp(360px, var(--fit-h, calc(100dvh - 290px)), 900px); }
+  .board-wrap.mode-3d .control, .board-wrap.mode-2d .control { padding: .5rem .85rem; row-gap: .35rem; column-gap: 1rem; min-height: 72px; }
+  .board-wrap.mode-3d .control .turn-banner, .board-wrap.mode-2d .control .turn-banner { flex: 0 1 auto; min-width: 230px; }
+  .board-wrap.mode-3d .control .message, .board-wrap.mode-2d .control .message {
+    flex: 1 1 200px; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .board-wrap.mode-3d .control .actions, .board-wrap.mode-2d .control .actions { flex: 0 1 auto; justify-content: flex-end; flex-wrap: wrap; }
+  .board-wrap.mode-3d .control .time-warning, .board-wrap.mode-2d .control .time-warning { order: 10; flex: 1 1 100%; margin: 0; }
+  .side { position: sticky; top: 64px; max-height: calc(100dvh - 76px); overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
+  .side .log { max-height: 220px; }
+  .game-layout { padding-top: .75rem; padding-bottom: .5rem; }
+}
+/* ---- 手機頂列：標題與統計同一列、按鈕一列可左右滑動 ---- */
+@media (max-width: 560px) {
+  .topbar { row-gap: .35rem; }
+  .topbar .brand { font-size: 1rem; }
+  .topbar-stats { gap: .3rem; }
+  .topbar-stats .stat { font-size: .8rem; padding: .1rem .5rem; }
+  .topbar-actions { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .topbar-actions::-webkit-scrollbar { display: none; }
+  .topbar-actions .btn { flex: none; }
+}
+/* 2D 棋盤依可用高度縮放，桌機一個畫面放得下 */
+@media (min-width: 861px) {
+  .board-wrap.mode-2d .board.flat { width: min(100%, calc(var(--fit-h, 70vh) * 10.44 / 6.44)); margin: 0 auto; }
+}
+/* 側欄較窄時（平板）：「目前回合」改為小圓點，名次維持同一列 */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .pcard-turn-tag { font-size: 0; width: .55rem; height: .55rem; padding: 0; border-radius: 50%; }
+}

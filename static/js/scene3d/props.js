@@ -592,3 +592,46 @@ export function makeTrophy() {
   g.add(cup, base);
   return g;
 }
+
+/** V5.1 機車（府城街頭最常見的風景）：粉彩色車身、坐墊、車輪、後照鏡 */
+export function makeScooter(seed = 1) {
+  const r = T.rng(seed * 13 + 5);
+  const colors = ["#8fb3c7", "#d98f7e", "#efe3c8", "#9cc2a8", "#c9a24b", "#b6a0c8"];
+  const body = mat(colors[Math.floor(r() * colors.length)], { roughness: 0.45 });
+  const dark = mat("#2f2a27", { roughness: 0.7 });
+  const chrome = metal("#c9ccce", 0.3);
+  const g = new THREE.Group();
+  g.name = "scooter";
+  const wheelGeo = geo("scooterWheel", () => new THREE.CylinderGeometry(0.075, 0.075, 0.05, 16).rotateZ(Math.PI / 2));
+  for (const z of [-0.2, 0.2]) {
+    const w = mesh(wheelGeo, dark);
+    w.position.set(0, 0.075, z);
+    g.add(w);
+  }
+  const floor = mesh(rbox(0.16, 0.06, 0.26, 0.02), body);
+  floor.position.set(0, 0.14, 0.02);
+  const rear = mesh(rbox(0.19, 0.16, 0.24, 0.06), body);
+  rear.position.set(0, 0.22, -0.13);
+  const seat = mesh(rbox(0.15, 0.05, 0.24, 0.025), dark);
+  seat.position.set(0, 0.325, -0.12);
+  const shield = mesh(rbox(0.18, 0.28, 0.06, 0.04), body);
+  shield.position.set(0, 0.25, 0.17);
+  shield.rotation.x = -0.25;
+  const stem = mesh(geo("scooterStem", () => new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8)), chrome);
+  stem.position.set(0, 0.42, 0.2);
+  const bar = mesh(geo("scooterBar", () => new THREE.CylinderGeometry(0.012, 0.012, 0.24, 8).rotateZ(Math.PI / 2)), dark);
+  bar.position.set(0, 0.5, 0.2);
+  const lamp = mesh(geo("scooterLamp", () => new THREE.SphereGeometry(0.03, 10, 8)), mat("#fff5d6", { emissive: "#ffe2a0", emissiveIntensity: 0.4 }));
+  lamp.position.set(0, 0.46, 0.25);
+  const fender = mesh(rbox(0.1, 0.04, 0.14, 0.02), body);
+  fender.position.set(0, 0.16, 0.22);
+  g.add(floor, rear, seat, shield, stem, bar, lamp, fender);
+  // 後照鏡
+  for (const x of [-0.11, 0.11]) {
+    const m = mesh(geo("scooterMirror", () => new THREE.SphereGeometry(0.02, 8, 6)), chrome);
+    m.position.set(x, 0.56, 0.18);
+    g.add(m);
+  }
+  g.rotation.y = (r() - 0.5) * 0.3;
+  return g;
+}

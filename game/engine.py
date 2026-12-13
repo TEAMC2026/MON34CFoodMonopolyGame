@@ -25,16 +25,18 @@ MIN_PLAYERS, MAX_PLAYERS = 2, 4
 LOG_LIMIT = 80
 
 TASK_BY_ID = {c["id"]: c for c in TASK_CARDS}
+EVENT_BY_ID = {c["id"]: c for c in EVENT_CARDS}
 
 
 def seat_bonus(n_players):
+    """每個順位增加的起始資金（依人數）"""
     return SEAT_BONUS_BY_COUNT.get(n_players, SEAT_BONUS)
 
 
 def start_cash_for(seat, n_players=4):
     """n_players 人局中，第 seat 位（從 0 起算）的起始資金"""
     return START_CASH + seat_bonus(n_players) * seat
-EVENT_BY_ID = {c["id"]: c for c in EVENT_CARDS}
+
 
 PHASE_LABELS = {
     "await_roll": "等待擲骰",

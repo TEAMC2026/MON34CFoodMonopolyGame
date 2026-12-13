@@ -165,6 +165,7 @@ function showScreen(id) {
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
   window.scrollTo(0, 0);
   syncMenuBackdrop();
+  requestAnimationFrame(fitBig);
 }
 
 // ================================================================ V4.8 首頁：標題畫面與 3D 府城夜景背景
@@ -321,8 +322,16 @@ function actionButton(label, action, data, opts = {}) {
   }, label);
   b.disabled = locked() || !!opts.disabled;
   b.addEventListener("click", () => (opts.onClick ? opts.onClick() : sendAction(action, data)));
+  // V5.0 鍵盤快速鍵：擲骰、確認、結束回合可按空白鍵
+  if (opts.primary && KEY_ACTIONS.includes(action)) {
+    b.title = "快速鍵：空白鍵";
+    b.appendChild(el("kbd", { class: "key-hint", "aria-hidden": "true" }, "空白鍵"));
+  }
   return b;
 }
+
+// 可以用空白鍵 / Enter 觸發的主要操作（不含購買等會花錢的決定）
+const KEY_ACTIONS = ["roll", "confirm"];
 
 function renderControl() {
   const s = current();
@@ -1018,6 +1027,14 @@ async function init() {
   $("btn-view-board").addEventListener("click", () => ui.closeModal("modal-result"));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && app.anim.active) app.anim.skip();
+    // V5.0：空白鍵 / Enter = 擲骰子、確認、結束回合（焦點在輸入框或按鈕上、有視窗開著、動畫播放中時不作用）
+    if ((e.key === " " || e.key === "Enter") && !e.repeat && $("screen-game").classList.contains("active")) {
+      const t = e.target;
+      if (t && t.closest && t.closest("input, textarea, select, button, a, [contenteditable], .modal")) return;
+      if (document.querySelector(".modal:not([hidden])") || app.anim.active) return;
+      const btn = [...document.querySelectorAll("#actions button.btn-primary:not([disabled])")].find((b) => KEY_ACTIONS.includes(b.dataset.action));
+      if (btn) { e.preventDefault(); btn.click(); }
+    }
   });
   setInterval(updateClock, 500);
 
@@ -1042,10 +1059,14 @@ function isBig() { return $("screen-game").classList.contains("big"); }
 /** 依視窗高度計算放大模式的棋盤高度（扣掉頂列與下方操作面板） */
 function fitBig() {
   const scr = $("screen-game");
-  if (!scr.classList.contains("big")) return;
   const top = scr.querySelector(".topbar");
   const ctrl = $("control");
-  const h = window.innerHeight - (top ? top.offsetHeight : 0) - (ctrl ? ctrl.offsetHeight : 0) - 34;
+  const used = (top ? top.offsetHeight : 0) + (ctrl ? ctrl.offsetHeight : 0);
+  // V5.0：一般版面也依視窗高度決定 3D 場景高度，讓棋盤＋操作面板剛好一個畫面放得下（不必捲動）
+  const fit = Math.round(window.innerHeight - used - 48);
+  if (fit > 0) scr.style.setProperty("--fit-h", `${fit}px`);
+  if (!scr.classList.contains("big")) return;
+  const h = window.innerHeight - used - 34;
   scr.style.setProperty("--big-h", `${Math.max(240, Math.round(h))}px`);
 }
 

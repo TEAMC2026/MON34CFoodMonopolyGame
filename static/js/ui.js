@@ -129,13 +129,17 @@ export function renderPlayers(state, display) {
         isTurn ? el("span", { class: "pcard-turn-tag" }, "目前回合") : null,
         el("span", { class: "pcard-rank" }, p.bankrupt ? "破產" : `第 ${p.rank} 名`),
       ]),
-      el("div", { class: "pcard-grid" }, [
-        el("span", {}, "現金"), el("b", { class: "pcard-cash" }, money(cash)),
-        el("span", {}, "店家"), el("b", {}, `${p.store_count} 間 / ${money(p.store_value)}`),
-        el("span", {}, "總資產"), el("b", {}, money(p.bankrupt ? 0 : cash + p.store_value)),
-        el("span", {}, "完成任務"), el("b", {}, `${p.tasks_completed} 個`),
-        el("span", {}, "位置"), el("b", {}, `第 ${display ? display.pos[p.id] : p.position} 格`),
-        el("span", {}, "經過起點"), el("b", {}, `${p.laps} 次`),
+      // V5.0 精簡卡片：現金與總資產放大，其餘資訊改為一排小標籤（同樣的資料，高度約減少一半）
+      el("div", { class: "pcard-main" }, [
+        el("span", { class: "pcard-k" }, "現金"),
+        el("b", { class: "pcard-cash" }, money(cash)),
+        el("span", { class: "pcard-total" }, ["總資產 ", el("b", {}, money(p.bankrupt ? 0 : cash + p.store_value))]),
+      ]),
+      el("ul", { class: "pcard-chips" }, [
+        el("li", { title: "持有店家：間數・價值" }, `🏠 ${p.store_count}間 ${money(p.store_value)}`),
+        el("li", { title: "完成任務數" }, `⭐ 任務${p.tasks_completed}`),
+        el("li", { title: "目前位置" }, `📍 第${display ? display.pos[p.id] : p.position}格`),
+        el("li", { title: "經過起點（完成圈數）" }, `🔁 ${p.laps}圈`),
       ]),
       flags.length ? el("div", { class: "pcard-flags" }, flags.join("　")) : null,
     ]);
@@ -355,10 +359,12 @@ export function showDecisionDock({ key = "", tag = "", title = "", rows = [], ac
   close.addEventListener("click", () => hideDecisionDock());
   d.append(close, head, dl, bar);
   d.hidden = false;
+  document.body.classList.add("dock-open");
 }
 export function hideDecisionDock() {
   const d = $("b3-decision");
   if (d) { d.hidden = true; d.innerHTML = ""; }
+  document.body.classList.remove("dock-open");
   dockKey = "";
 }
 export function decisionDockKey() { return dockKey; }
