@@ -143,3 +143,60 @@ def test_task_cards_well_formed():
         assert len(c["options"]) == 3
         assert (c["answer"], c["reward"]) == expected[c["id"]]
     assert "竹箕" not in "".join(o for c in TASK_CARDS for o in c["options"])
+
+
+# ---------------------------------------------------------------- V5.2 品質優化
+@pytest.mark.parametrize("raw", ["123", '"text"', "[]", "null", "{bad json"])
+def test_create_with_non_object_body_is_400(client, raw):
+    res = client.post("/api/games", data=raw, content_type="application/json")
+    assert res.status_code == 400 and res.get_json()["ok"] is False
+
+
+@pytest.mark.parametrize("players", [
+    [{"name": {"a": 1}, "character": "rabbit"}, {"name": "b", "character": "fox"}],
+    [{"name": ["x"], "character": "rabbit"}, {"name": "b", "character": "fox"}],
+    ["rabbit", "fox"],
+    [1, 2],
+])
+def test_create_rejects_malformed_players(client, players):
+    res = client.post("/api/games", json={"players": players, "time_limit_minutes": 30})
+    assert res.status_code == 400
+
+
+def test_player_name_whitespace_normalized(client):
+    res = client.post("/api/games", json={"players": [{"name": "  小\n明  ", "character": "rabbit"},
+                                                      {"name": "<b>x</b>", "character": "fox"}], "time_limit_minutes": 30})
+    names = [p["name"] for p in res.get_json()["state"]["players"]]
+    assert names == ["小 明", "<b>x</b>"]  # 名稱原樣保存，前端一律以純文字顯示
+
+
+@pytest.mark.parametrize("payload", ["str", [1, 2], 5])
+def test_action_with_non_object_data_is_400(client, payload):
+    s = create(client)
+    res = client.post(f"/api/games/{s['id']}/action",
+                      json={"action": "roll", "player": s["current"], "version": s["version"], "data": payload})
+    assert res.status_code == 400
+    assert res.get_json()["state"]["version"] == s["version"]  # 狀態不變
+
+
+def test_action_with_non_object_body_is_400(client):
+    s = create(client)
+    res = client.post(f"/api/games/{s['id']}/action", data="[1]", content_type="application/json")
+    assert res.status_code in (400, 409) and res.get_json()["ok"] is False  # 不再是 500
+    assert res.get_json()["state"]["version"] == s["version"]
+
+
+def test_gzip_compression_and_revalidation(client):
+    import gzip
+    h = {"Accept-Encoding": "gzip"}
+    plain = client.get("/static/js/main.js").get_data()
+    res = client.get("/static/js/main.js", headers=h)
+    assert res.headers.get("Content-Encoding") == "gzip"
+    assert "Accept-Encoding" in res.headers.get("Vary", "")
+    assert gzip.decompress(res.get_data()) == plain
+    etag = res.headers["ETag"]
+    assert etag.startswith("W/")
+    assert client.get("/static/js/main.js", headers={**h, "If-None-Match": etag}).status_code == 304
+    api_res = client.get("/api/meta", headers=h)
+    assert api_res.headers.get("Content-Encoding") == "gzip"
+    assert client.get("/static/js/main.js").headers.get("Content-Encoding") is None  # 不支援 gzip 時原樣傳送

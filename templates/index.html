@@ -33,6 +33,7 @@
     </div>
   </div>
 
+  <main id="app-main">
   <!-- ===================== 首頁 / 玩家設定 ===================== -->
   <section id="screen-setup" class="screen active" aria-labelledby="setup-title">
     <header class="menu-hero" aria-hidden="true">
@@ -75,6 +76,7 @@
 
   <!-- ===================== 遊戲畫面 ===================== -->
   <section id="screen-game" class="screen" aria-label="遊戲畫面">
+    <h1 class="sr-only">府城美食 大富翁・遊戲進行中</h1>
     <header class="topbar">
       <div class="brand">府城美食 大富翁</div>
       <div class="topbar-stats">
@@ -143,6 +145,7 @@
       </aside>
     </div>
   </section>
+  </main>
 
   <!-- ===================== 卡牌視窗（任務 / 事件 / 店家） ===================== -->
   <div id="modal-card" class="modal" role="dialog" aria-modal="true" aria-labelledby="card-title" hidden>
@@ -150,7 +153,7 @@
     <div class="card-sheet" id="card-sheet">
       <div class="card-head">
         <span class="card-tag" id="card-tag">任務卡</span>
-        <h3 id="card-title">—</h3>
+        <h2 id="card-title">—</h2>
       </div>
       <div class="card-body" id="card-body"></div>
       <div class="card-actions" id="card-actions"></div>
@@ -161,15 +164,15 @@
   <div id="modal-rules" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
     <div class="modal-backdrop" data-close></div>
     <div class="sheet">
-      <div class="sheet-head"><h3 id="rules-title">遊戲規則</h3><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
+      <div class="sheet-head"><h2 id="rules-title">遊戲規則</h2><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
       <div class="sheet-body rules">
-        <h4>基本設定</h4>
+        <h3>基本設定</h3>
         <ul>
           <li>2～4 位玩家依順位輪流遊玩，從「臺南火車站」出發。</li>
           <li>起始資金（後手補償）：第 1 順位 <b>$2,000</b>，之後每個順位多一些，補償越晚擲骰、越晚有機會買店的玩家——2 人、4 人局每位多 <b>$150</b>（4 人：$2,000／$2,150／$2,300／$2,450），3 人局每位多 <b>$100</b>（$2,000／$2,100／$2,200）。設定畫面會顯示每個順位的起始資金。</li>
           <li>擲一顆骰子（1～6 點），依點數順時針移動。經過或停在起點領取 <b>$500</b>。</li>
         </ul>
-        <h4>格子說明</h4>
+        <h3>格子說明</h3>
         <ul>
           <li><b>🏠 美食店</b>：無人持有時可購買；停在別人的店要付過路費。店主擁有 2 間以上店家時，過路費改用較高的「連鎖過路費」。</li>
           <li><b>📜 美食任務</b>：抽任務卡回答臺南美食問題，答對可得獎金，並計入完成任務數。</li>
@@ -178,7 +181,7 @@
           <li><b>💰 美食基金</b>：國華街領 $300；購買伴手禮付 $500。</li>
           <li><b>☕ 休息站</b>：平安無事。</li>
         </ul>
-        <h4>事件卡一覽</h4>
+        <h3>事件卡一覽</h3>
         <ul>
           <li><b>連假美食排隊潮</b>：持有店家領 $300；沒有店家付 $100。</li>
           <li><b>美食部落客大力推薦</b>：指定一間自己的店，過路費加倍，效果持續到你下一次回合開始。</li>
@@ -191,11 +194,11 @@
           <li><b>計程車司機帶路</b>：向前 3 格並執行該格效果。</li>
           <li><b>贊助在地食魚與文化推廣</b>：付 $150；下一次抽到美食任務卡時，答對獎金雙倍（答錯則效果結束）。</li>
         </ul>
-        <h4>現金不足</h4>
+        <h3>現金不足</h3>
         <ul>
           <li>需要付款但現金不足時，可以把店家以購買價一半賣回銀行籌款；沒有店家可賣或選擇放棄就會破產退出，店家歸還銀行。</li>
         </ul>
-        <h4>遊戲結束與勝利</h4>
+        <h3>遊戲結束與勝利</h3>
         <ul>
           <li>任一玩家完成第 3 圈後，<b>這一輪打完</b>（輪到最後一個順位的玩家完成回合）再結算，每位玩家的擲骰次數相同。</li>
           <li>遊戲時間上限可選 5、10、20、30、40 分鐘（預設 30 分鐘）；時間到時同樣等這一輪最後一個順位的玩家完成回合後結算。</li>
@@ -204,7 +207,7 @@
           <li>總資產 = 剩餘現金 + 持有店家價值（以購買價計）。任務獎金已計入現金，不重複計算。</li>
           <li>總資產最高者成為「府城美食王」；資產相同時，完成較多美食任務者獲勝。</li>
         </ul>
-        <h4>操作提示</h4>
+        <h3>操作提示</h3>
         <ul>
           <li>畫面中央會顯示目前輪到誰，以及現在可以按的按鈕。動畫播放時可按「跳過動畫」。</li>
           <li>點棋盤上的格子可查看店家價格、過路費與持有者。</li>
@@ -217,7 +220,7 @@
   <div id="modal-assets" class="modal" role="dialog" aria-modal="true" aria-labelledby="assets-title" hidden>
     <div class="modal-backdrop" data-close></div>
     <div class="sheet">
-      <div class="sheet-head"><h3 id="assets-title">玩家資產</h3><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
+      <div class="sheet-head"><h2 id="assets-title">玩家資產</h2><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
       <div class="sheet-body" id="assets-body"></div>
     </div>
   </div>
@@ -226,7 +229,7 @@
   <div id="modal-tile" class="modal" role="dialog" aria-modal="true" aria-labelledby="tile-title" hidden>
     <div class="modal-backdrop" data-close></div>
     <div class="sheet sheet-sm">
-      <div class="sheet-head"><h3 id="tile-title">—</h3><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
+      <div class="sheet-head"><h2 id="tile-title">—</h2><button type="button" class="btn-close" data-close aria-label="關閉">×</button></div>
       <div class="sheet-body" id="tile-body"></div>
     </div>
   </div>
@@ -236,7 +239,7 @@
     <div class="modal-backdrop"></div>
     <div class="sheet sheet-result">
       <div class="result-crown" aria-hidden="true">👑</div>
-      <h3 id="result-title">府城美食王</h3>
+      <h2 id="result-title">府城美食王</h2>
       <p class="result-winner" id="result-winner"></p>
       <p class="result-reason" id="result-reason"></p>
       <div class="table-scroll"><table class="result-table" id="result-table"></table></div>
@@ -252,7 +255,7 @@
   <div id="modal-confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
     <div class="modal-backdrop"></div>
     <div class="sheet sheet-sm">
-      <div class="sheet-head"><h3 id="confirm-title">確認</h3></div>
+      <div class="sheet-head"><h2 id="confirm-title">確認</h2></div>
       <div class="sheet-body"><p id="confirm-text"></p></div>
       <div class="card-actions">
         <button type="button" class="btn btn-primary" id="confirm-yes">確定</button>

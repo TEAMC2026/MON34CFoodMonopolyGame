@@ -82,7 +82,10 @@ class Game:
             if cid in seen:
                 raise GameError("每位玩家必須選擇不同的角色")
             seen.add(cid)
-            name = str(p.get("name", "")).strip()
+            raw_name = p.get("name", "")
+            if not isinstance(raw_name, str):
+                raise GameError("玩家名稱格式不正確")
+            name = " ".join(raw_name.split())
             if not name:
                 raise GameError("玩家名稱不可空白")
             if len(name) > 12:

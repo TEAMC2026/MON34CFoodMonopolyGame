@@ -62,10 +62,10 @@ export class Board {
         class: "tile",
         "data-type": t.type,
         "data-index": String(t.index),
+        "aria-label": `第 ${t.index} 格，${t.name}`,
       }, [
         el("canvas", { class: "t-art", width: "320", height: "320", "aria-hidden": "true" }),
-        el("span", { class: "t-name sr-only" }, t.short),
-        el("span", { class: "t-tokens" }),
+        el("span", { class: "t-tokens", "aria-hidden": "true" }),
       ]);
       tile.addEventListener("click", () => this.onTileClick(t.index));
       tile.drawKey = null;
@@ -200,7 +200,7 @@ export class Board {
           style: `--c:${p.character_info.color}`,
           title: p.name,
           "data-player": String(p.id),
-        }, [avatarNode(p.character_info, "token-av"), el("b", { class: "token-seat" }, String(p.id + 1))]));
+        }, [avatarNode(p.character_info, "token-av"), el("b", { class: "token-seat", "data-seat": String(p.id + 1) })]));
       }
       tile.classList.toggle("current-here", state.phase !== "game_over" && positions[state.current] === i);
       const label = [`第 ${i} 格`, t.name, TYPE_INFO[t.type].label, this.subText(t)];
@@ -209,7 +209,7 @@ export class Board {
         else label.push("尚未售出");
       }
       if (boost) label.push("過路費加倍");
-      if (here.length) label.push(`棋子：${here.map((p) => p.name).join("、")}`);
+      if (here.length) label.push(`棋子：${here.map((p) => `${p.id + 1} 號 ${p.name}`).join("、")}`);
       tile.setAttribute("aria-label", label.join("，"));
     });
     this.drawArt();

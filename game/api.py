@@ -14,6 +14,12 @@ api = Blueprint("api", __name__, url_prefix="/api")
 ALLOWED_TIME_LIMITS = (5, 10, 20, 30, 40)  # V4.4：新增 5 分鐘快速局
 
 
+def _json_body():
+    """讀取 JSON 請求本文；格式錯誤或不是物件時一律視為空物件（避免 500）。"""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 def _error(message, status=400, game=None):
     body = {"ok": False, "error": message}
     if game is not None:
@@ -55,7 +61,7 @@ def meta():
 
 @api.post("/games")
 def create_game():
-    data = request.get_json(silent=True) or {}
+    data = _json_body()
     players = data.get("players")
     minutes = data.get("time_limit_minutes", engine.DEFAULT_TIME_LIMIT // 60)
     try:
@@ -68,7 +74,7 @@ def create_game():
     if seed is not None and not isinstance(seed, int):
         seed = None
     try:
-        players = [dict(p) for p in players] if isinstance(players, list) else players
+        players = [dict(p) for p in players] if isinstance(players, list) and all(isinstance(p, dict) for p in players) else None
         game = store.create(players, minutes * 60, seed=seed)
     except (GameError, TypeError, ValueError) as exc:
         return _error(str(exc) if isinstance(exc, GameError) else "玩家資料不正確")
@@ -90,10 +96,13 @@ def game_action(game_id):
     game, lock = store.get(game_id)
     if game is None:
         return _error("找不到這場遊戲，可能已過期，請重新開始", 404)
-    data = request.get_json(silent=True) or {}
+    data = _json_body()
     with lock:
         try:
-            game.act(data.get("action"), data.get("player"), data.get("version"), data.get("data"))
+            payload = data.get("data")
+            if payload is not None and not isinstance(payload, dict):
+                raise ValueError("data must be an object")
+            game.act(data.get("action"), data.get("player"), data.get("version"), payload)
         except StaleStateError as exc:
             game.events = []
             return _error(str(exc), exc.status, game)
@@ -111,7 +120,7 @@ def restart_game(game_id):
     game, lock = store.get(game_id)
     if game is None:
         return _error("找不到這場遊戲，可能已過期，請重新開始", 404)
-    data = request.get_json(silent=True) or {}
+    data = _json_body()
     with lock:
         if game.phase != "game_over" and not data.get("force"):
             return _error("遊戲尚未結束，無法重新開始", 400, game)

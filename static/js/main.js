@@ -499,6 +499,12 @@ function handleError(e) {
       app.receivedAt = Date.now();
     } else if (e.status === 404) {
       storage.remove(STORAGE_KEY);
+      // V5.2：伺服器重新啟動（例如免費主機休眠）後這場遊戲已不存在，提供直接回首頁，避免卡在遊戲畫面
+      if (app.state && !app.lostPrompt) {
+        app.lostPrompt = true;
+        ui.confirmDialog("這場遊戲已失效（伺服器可能剛重新啟動）。要回到首頁重新開始嗎？玩家名稱與角色設定會保留。", "回到首頁")
+          .then((yes) => { app.lostPrompt = false; if (yes) backToMenu(); });
+      }
     }
   }
 }

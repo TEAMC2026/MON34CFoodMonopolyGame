@@ -201,7 +201,7 @@ export function renderAssets(meta, state) {
       return el("span", { class: "deed" }, `📜 ${t.name}（${money(t.price)}，過路費 ${money(state.tolls[String(i)] || 0)}${boosted}）`);
     });
     body.appendChild(el("div", { class: "asset-player", style: `--c:${ci.color}` }, [
-      el("h4", { class: "asset-name" }, [avatarNode(ci, "asset-avatar"), ` ${p.name}${p.bankrupt ? "（已破產）" : ""}`]),
+      el("h3", { class: "asset-name" }, [avatarNode(ci, "asset-avatar"), ` ${p.name}${p.bankrupt ? "（已破產）" : ""}`]),
       el("div", {}, `現金 ${money(p.cash)}　店家價值 ${money(p.store_value)}　總資產 ${money(p.total_assets)}　完成任務 ${p.tasks_completed} 個（累計獎金 ${money(p.task_rewards)}）`),
       el("div", { class: "asset-stores" }, stores.length ? stores : [el("span", {}, "尚未持有店家")]),
     ]));

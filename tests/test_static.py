@@ -126,3 +126,14 @@ def test_v51_tainan_food_style_assets():
     assert "foodMapTexture" in b3 and "brickPaveTexture" in b3 and "makeScooter" in b3
     flat = (ROOT / "static" / "js" / "flatart.js").read_text(encoding="utf-8")
     assert "foodMapTexture" in flat
+
+
+def test_v52_accessibility_markup():
+    html = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+    assert html.count("<main") == 1 and "</main>" in html
+    assert '<h1 class="sr-only">' in html  # 遊戲畫面也有一級標題
+    assert '<h3 id="' not in html  # 視窗標題為 h2，層級不跳號
+    css = (ROOT / "static" / "css" / "style.css").read_text(encoding="utf-8")
+    assert ".sr-only" in css and "color-mix(in srgb, var(--c) 62%" in css
+    main = (ROOT / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert "lostPrompt" in main  # 遊戲失效時提供回首頁
